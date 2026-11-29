@@ -7,7 +7,7 @@ par la procédure officielle ChromeOS.**
 ## Niveau 1 — Revenir à ChromeOS (rien à réparer)
 
 Sans USB, ou `Ctrl+D` à l'écran dev-mode. Rendre ChromeOS à nouveau par défaut :
-`uninstall.sh --disable-boot` (priorité GPT du slot Kali à 0, `dev_boot_signed_only=1`).
+`uninstall.sh --disable-boot` (priorité GPT à 0 pour la partition interne KERN-KALI si elle existe, `dev_boot_signed_only=1`).
 
 ## Niveau 2 — Le kernel Kali ne démarre pas
 

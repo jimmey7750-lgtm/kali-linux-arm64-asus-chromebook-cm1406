@@ -61,7 +61,7 @@ sont exclues tant qu'aucune preuve de compatibilité n'existe (règle n° 1 du p
    créer `KERN-KALI` + `ROOT-KALI`, copier le rootfs, écrire le kernel interne
    (root=PARTUUID interne), priorités : ChromeOS 10 / Kali 15 (S=0,T=1 au premier boot,
    puis `cgpt add -S 1` après boot réussi). ChromeOS reste bootable (Ctrl+D).
-4. **Repli permanent** : `uninstall.sh --disable-boot` (priorité 0 + `dev_boot_signed_only=1`).
+4. **Repli permanent** : `uninstall.sh --disable-boot` (priorité 0 sur la partition KERN-KALI + `dev_boot_signed_only=1`).
 
 ## 4. Ce qui reste à démontrer (honnêteté technique)
 

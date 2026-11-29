@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# hardware-report.sh — rapport matériel complet en LECTURE SEULE
-#
-# Génère output/hardware-report-<date>/ avec : report.txt (identifiants
-# masqués) + running.dts sanitisé si dtc présent. Listes de commandes VT2 pour
-# les données masquées par Crostini — aucune valeur inventée.
-#
-# Statut : PASS en bac à sable / Crostini ; sections eMMC PARTIAL hors VT2.
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$KALI_PROJ_ROOT/config/device.conf"
@@ -61,7 +52,6 @@ EOF
 fi
 } | tee "$report"
 
-# Extraction du DT courant (sanitisée) si dtc est présent.
 if command -v dtc >/dev/null 2>&1 && [[ -d /proc/device-tree ]]; then
   dtc -I fs -O dts /proc/device-tree 2>/dev/null \
     | sed -E '/hardware-id|hwid|serial-number|bootargs|kern_guid|mac-address/d' \

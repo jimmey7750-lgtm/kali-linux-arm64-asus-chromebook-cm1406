@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-config.sh — la configuration centrale est complète et cohérente
 set -u
 cd "$(dirname "$0")/.."
 rc=0

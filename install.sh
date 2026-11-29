@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# =============================================================================
-# install.sh — point d'entrée unique (cible d'usage final : sudo bash install.sh)
-#
-# Modes (niveaux de sécurité croissants) :
-#   audit        (défaut, lecture seule) identification + rapport + verdicts
-#   preparation  téléchargements vérifiés + rootfs Kali (aucune écriture disque)
-#   usb          installation sur support USB externe (confirmation typée)
-#   internal     VERROUILLÉ : refuse tant que verify.sh check-internal-gate ne
-#                passe pas, puis confirmation humaine distincte obligatoire
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
 source "$KALI_PROJ_ROOT/config/device.conf"
+
+usage() {
+  cat <<'EOF'
+usage : install.sh [mode] [options]
+
+modes :
+  audit        lecture seule : identification, rapports, verdicts (défaut)
+  preparation  construit le rootfs Kali dans build/ (à lancer avec sudo)
+  usb          écrit Kali sur une clé USB (plan seul sans --execute)
+  internal     verrouillé tant que verify.sh check-internal-gate échoue
+
+options usb         : --target /dev/sdX [--execute|--dry-run]
+options preparation : [--tarball URL --sum SOMME]
+EOF
+}
 
 mode="${1:-audit}"
 [[ $# -gt 0 ]] && shift
@@ -30,15 +35,17 @@ case "$mode" in
 
   preparation)
     info "=== MODE 2 : PRÉPARATION (aucune modification de partition interne) ==="
+    [[ $EUID -eq 0 ]] || die "la préparation demande root : sudo bash install.sh preparation"
     KALI_DRY_RUN=0 bash "$KALI_PROJ_ROOT/scripts/build-kali-rootfs.sh" "$@"
     KALI_DRY_RUN=0 bash "$KALI_PROJ_ROOT/scripts/configure-kali.sh" "$KALI_PROJ_ROOT/build/rootfs"
-    KALI_DRY_RUN=0 bash "$KALI_PROJ_ROOT/scripts/configure-desktop.sh" || true
+    KALI_DRY_RUN=0 bash "$KALI_PROJ_ROOT/scripts/configure-desktop.sh" \
+      || warn "configure-desktop.sh a échoué : le rootfs n'a pas de bureau (voir logs/)"
     info "Préparation terminée. Rootfs prêt : build/rootfs — étape suivante : mode usb."
     ;;
 
   usb)
-    info "=== MODE 3 : USB (support externe EFFACÉ, eMMC intact) ==="
-    KALI_DRY_RUN=0 bash "$KALI_PROJ_ROOT/scripts/install-usb.sh" "$@"
+    info "=== MODE 3 : USB (support externe EFFACÉ avec --execute, eMMC intact) ==="
+    KALI_DRY_RUN=1 bash "$KALI_PROJ_ROOT/scripts/install-usb.sh" "$@"
     ;;
 
   internal)
@@ -53,9 +60,7 @@ case "$mode" in
     ;;
 
   -h|--help|help)
-    sed -n '2,20p' "$0" | sed 's/^# \{0,2\}//'
-    echo "Options USB  : --target /dev/sdX [--execute|--dry-run]"
-    echo "Options prep : [--tarball URL --sum SOMME]"
+    usage
     ;;
 
   *)

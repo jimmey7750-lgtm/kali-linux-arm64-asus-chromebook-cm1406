@@ -28,7 +28,7 @@ bash install.sh audit                  # lecture seule, rapports dans output/
 
 ```sh
 sudo apt update && sudo apt install -y debootstrap curl gpg
-bash install.sh preparation            # DRY_RUN=0 explicitement pour ce mode
+sudo bash install.sh preparation
 # → build/rootfs/ configuré (Kali kali-rolling, fr_FR, Europe/Paris, AZERTY, user kali+sudo, XFCE)
 # Export vers le partage Files (lisible depuis VT2) :
 sudo tar -cJf /home/chronos/user/MyFiles/Downloads/kali-rootfs-cm1406.tar.xz -C build rootfs
@@ -46,9 +46,9 @@ sudo bash scripts/configure-boot.sh --usb          # crée build/kali.kpart (rep
 sudo bash scripts/configure-boot.sh --usb --execute # prépare kali.kpart réellement
 # Rootfs depuis Downloads :
 sudo mkdir -p build/rootfs
-sudo tar -xJf /home/chronos/user/MyFiles/Downloads/kali-rootfs-cm1406.tar.xz -C build --strip-components=1
+sudo tar -xJf /home/chronos/user/MyFiles/Downloads/kali-rootfs-cm1406.tar.xz -C build/rootfs --strip-components=1
 # Écriture USB (le stick est effacé, confirmation typée ; l'eMMC est REFUSÉ) :
-sudo bash install.sh usb --target /dev/sdX          # relire le plan, puis : --execute
+sudo bash install.sh usb --target /dev/sdX          # affiche le plan seulement, puis : --execute
 # Boot : redémarrer, à l'écran dev-mode → Ctrl+U
 ```
 

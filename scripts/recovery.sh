@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# recovery.sh — sauvegardes et récupération
-#
-# Sous-commandes :
-#   backup-slot <dev>   sauvegarde d'une partition kernel (dd) + sha256
-#   plan                génère le plan de récupération complet (fichier)
-#   restore-flags DEV   restaure les priorités GPT du kernel ChromeOS actif
-#   harden              remet dev_boot_signed_only=1 (revient à l'état stock)
-# Aucun effacement de données. Aucune écriture hors backups/ sans confirmation.
-#
-# Statut : PASS (plan + sauvegardes) — actions cgpt en PARTIAL hors VT2.
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$KALI_PROJ_ROOT/config/device.conf"
@@ -72,17 +60,26 @@ EOF
   restore-flags)
     dev="${1:-}"; [[ -b "$dev" ]] || die "usage : recovery.sh restore-flags /dev/mmcblk0"
     assert_not_crostini_for_writes; require_root; require_tools cgpt crossystem
-    confirm "RESTORER-FLAGS-$dev" "Les priorités GPT de $dev vont être modifiées. Tapez la phrase pour confirmer"
-    run "priorité slot Kali à 0" cgpt add -i "${KALI_SLOT:-2}" -P 0 "$dev"
+    slot_rc=0
+    slot="$(kali_kernel_slot "$dev")" || slot_rc=$?
+    case "$slot_rc" in
+      0) ;;
+      2) die "REFUS : la partition KERN-KALI trouvée est une partition ChromeOS standard (1 à 5)" ;;
+      *) die "aucune partition KERN-KALI sur $dev : rien à restaurer" ;;
+    esac
+    confirm "RESTORER-FLAGS-$dev" "La priorité de la partition $slot de $dev va passer à 0. Tapez la phrase pour confirmer"
+    KALI_DRY_RUN=0
+    run "priorité kernel Kali à 0" cgpt add -i "$slot" -P 0 "$dev"
     run "crossystem dev_boot_signed_only=1" crossystem dev_boot_signed_only=1
     ok "Flags restaurés — ChromeOS redevient le système par défaut."
     ;;
 
   harden)
     assert_not_crostini_for_writes; require_root; require_tools crossystem
+    KALI_DRY_RUN=0
     run "remise de la vérification stricte" crossystem dev_boot_signed_only=1
     ok "dev_boot_signed_only=1 : l'appareil ne boote plus que des kernels officiels."
     ;;
 
-  *) die "sous-commande inconnue : $cmd (voir le header du script)" ;;
+  *) die "sous-commande inconnue : $cmd (backup-slot, plan, restore-flags, harden)" ;;
 esac

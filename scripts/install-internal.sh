@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# install-internal.sh — installation sur l'eMMC interne (Mode 4) : VERROUILLÉ
-#
-# Sortie immédiate (code 2) tant que toutes les conditions de verify.sh ne
-# sont pas satisfaites ET confirmées humainement. Ce script ne s'exécute que
-# depuis un boot Kali USB réussi (jamais depuis Crostini, jamais depuis
-# ChromeOS actif), avec les sauvegardes kernel vérifiées.
-#
-# Statut : verrouillé par conception — la migration interne est la Phase 5,
-#          conditionnée à la démonstration du boot interne (Phase 4/verdicts).
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$KALI_PROJ_ROOT/config/device.conf"
@@ -43,7 +32,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --execute) EXECUTE=1; DRY=0; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) grep '^#' "$0" | head -16; exit 0 ;;
+    -h|--help) echo "usage : install-internal.sh [--execute|--dry-run] (verrouillé : voir verify.sh check-internal-gate)"; exit 0 ;;
     *) die "argument inconnu : $1" ;;
   esac
 done
@@ -51,7 +40,6 @@ done
 assert_not_crostini_for_writes
 require_root
 
-# Ne doit JAMAIS tourner sur le système ChromeOS actif ni sur Crostini :
 if command -v rootdev >/dev/null 2>&1 && rootdev -s 2>/dev/null | grep -q mmcblk0p[35]; then
   die "REFUS : vous êtes sur le système ChromeOS actif. La migration doit être lancée depuis Kali booté sur USB."
 fi

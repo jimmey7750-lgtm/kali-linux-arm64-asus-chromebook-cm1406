@@ -56,7 +56,7 @@ Every claim in the project carries an explicit status: `CONFIRMED`, `PROBABLE`, 
 - **Typed confirmation** before anything is written to a USB drive.
 - **The eMMC is refused** by `usb` mode.
 - **Internal mode is locked**: `install.sh internal` refuses to run until **9 safety conditions** are met (`scripts/verify.sh check-internal-gate`), then asks for a separate human confirmation.
-- **Checksums verified** for downloads.
+- **Checksums verified** for the tarball when `--tarball` is used. The Kali archive key is fetched over TLS.
 
 ## Requirements
 
@@ -133,7 +133,7 @@ bash scripts/verify.sh attest board
 
 ```bash
 sudo apt install -y debootstrap curl gpg
-bash install.sh preparation
+sudo bash install.sh preparation
 ```
 
 This downloads Kali (checksums verified), builds a `kali-rolling` arm64 rootfs in `build/rootfs/` and configures APT, locale (`fr_FR.UTF-8`), timezone (`Europe/Paris`), AZERTY keyboard, a `kali` user with `sudo`, NetworkManager and the XFCE desktop. It takes a while and needs about 10 to 12 GB. You may be asked to choose a password for the `kali` user. The `root` account is locked; use `sudo`.
@@ -165,7 +165,7 @@ bash scripts/configure-boot.sh --usb --execute
 
 # Put the rootfs in place
 mkdir -p build/rootfs
-tar -xJf /home/chronos/user/MyFiles/Downloads/kali-rootfs-cm1406.tar.xz -C build --strip-components=1
+tar -xJf /home/chronos/user/MyFiles/Downloads/kali-rootfs-cm1406.tar.xz -C build/rootfs --strip-components=1
 ```
 
 3. **Identify your USB drive carefully.** It must **not** be `mmcblk0` (the internal drive, which the installer refuses anyway):
@@ -178,7 +178,7 @@ The USB drive is usually `/dev/sda`. Check the size and the model before going f
 
 ### Step 7: Write Kali to the USB drive
 
-Run the **dry-run first** and read the plan:
+Without `--execute` the script only prints the plan. Read it first:
 
 ```bash
 bash install.sh usb --target /dev/sdX
@@ -309,7 +309,7 @@ State on 2026-11-29, in an x86_64 sandbox (no real hardware):
 The project is designed to be reversible.
 
 - **Quick:** unplug the USB drive and reboot, or press **Ctrl + D** at the Developer Mode screen.
-- **Make ChromeOS the default again:** `sudo bash uninstall.sh --disable-boot` (sets the Kali slot priority to 0 and `dev_boot_signed_only=1`).
+- **Make ChromeOS the default again:** with the USB install there is nothing to disable, just unplug the drive. `sudo bash uninstall.sh --disable-boot` sets the priority of an internal `KERN-KALI` partition to 0 when one exists and sets `dev_boot_signed_only=1`, which also blocks booting Kali from USB.
 - **Kali kernel does not boot:** it is written with `-S 0 -T 1`, so the firmware tries it once, then **falls back automatically to the ChromeOS kernel**.
 - **ChromeOS itself is broken:** use the recovery USB from Step 0. Hold **Esc + Refresh + Power**, insert the drive and follow the prompts. **This re-images the whole disk** (Kali and ChromeOS data are lost), but the firmware is never reflashed and stays functional.
 

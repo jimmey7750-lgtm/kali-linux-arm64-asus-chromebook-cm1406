@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# check-kernel.sh — compatibilité kernel/pilotes avec Kali (LECTURE SEULE)
-#
-# Interroge le kernel en cours, sa configuration (si /proc/config.gz), les
-# modules, le DT et les firmware. Verdicts honnêtes : rien n'est supposé.
-#
-# Statut : PASS en bac à sable / Crostini ; sections ChromeOS natives PARTIAL
-#          hors VT2.
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$KALI_PROJ_ROOT/config/device.conf"
@@ -19,7 +10,6 @@ kver="$(uname -r)"
 echo "=== COMPATIBILITÉ KERNEL — $(date -Is) ==="
 echo "kernel en cours : $kver"
 
-# 1) Configuration kernel
 cfg=""
 if [[ -r /proc/config.gz ]]; then
   cfg="$(mktemp)"; zcat /proc/config.gz > "$cfg"
@@ -51,7 +41,6 @@ check_cfg SND_SOC_MT8189    "son MT8189 (si symbolisé ainsi)"
 check_cfg EXT4_FS           "rootfs ext4"
 [[ -n "$cfg" ]] && rm -f "$cfg"
 
-# 2) Pilote Mali côté kernel : KBase (ChromeOS) vs Panfrost (mainline)
 if [[ -e /dev/mali0 ]]; then
   ok "Mali : /dev/mali0 présent → pilote KBase (libmali ChromeOS compatible, GPU prouvé par le dépôt de référence)"
 elif [[ -d /sys/class/misc/mali0 || -d /sys/kernel/debug/mali ]]; then
@@ -60,7 +49,6 @@ else
   echo "Mali : /dev/mali0 absent ici (Crostini expose virtio-gpu ; sur l'appareil : PROBABLE KBase r54p1)"
 fi
 
-# 3) Modules pour le kernel courant
 if [[ -d "/lib/modules/$kver" ]]; then
   echo "modules           : /lib/modules/$kver présent ($(find "/lib/modules/$kver" -name '*.ko*' 2>/dev/null | wc -l) modules)"
   for m in mt7925e hid_multitouch i2c_hid_acpi i2c_hid_of snd_soc_mt8189 panfrost; do
@@ -70,7 +58,6 @@ else
   echo "modules           : NON VÉRIFIÉ (pas de /lib/modules/$kver dans cet environnement)"
 fi
 
-# 4) Firmware Wi-Fi/BT (obligatoire pour MT7925)
 if [[ -d /lib/firmware/mediatek/mt7925 ]]; then
   ok "firmware mt7925 présent : $(ls /lib/firmware/mediatek/mt7925/ 2>/dev/null | tr '\n' ' ')"
 else
@@ -78,7 +65,6 @@ else
   echo "  (l'installateur sait le télécharger depuis linux-firmware si absent)"
 fi
 
-# 5) DT compatible
 if [[ -r /proc/device-tree/compatible ]]; then
   comp="$(tr '\0' ' ' < /proc/device-tree/compatible)"
   echo "DT compatible     : $comp"

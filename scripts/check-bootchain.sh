@@ -1,19 +1,9 @@
 #!/usr/bin/env bash
-# =============================================================================
-# check-bootchain.sh — analyse de la chaîne de démarrage (LECTURE SEULE)
-#
-# Détermine la cartographie des partitions kernel/root, le slot actif, la
-# présence des devkeys, et émet un verdict par architecture (A/B/C) avec le
-# niveau de preuve. Aucune écriture, aucun reflash, aucun redémarrage.
-#
-# Statut : PASS en bac à sable (verdicts honnêtes BLOCKED hors VT2) ;
-#          la logique cgpt/futility est alignée sur le dépôt de référence.
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$KALI_PROJ_ROOT/config/device.conf"
 
-KERNEL_GUID="FE3A2A5D-4F32-41A7-B725-ACCC3285A309"   # type ChromeOS kernel
+KERNEL_GUID="FE3A2A5D-4F32-41A7-B725-ACCC3285A309"
 env="$(detect_environment)"
 out="$OUT_DIR/bootchain-verdict-${KALI_TS}.txt"
 
@@ -43,7 +33,6 @@ fi
 echo
 echo "--- Slot actif / kernel ---"
 if command -v futility >/dev/null 2>&1 && [[ -n "$disk" ]]; then
-  # Détermine le slot actif : kernel = partition racine - 1 (p3→p2, p5→p4)
   rootp="$(rootdev -s 2>/dev/null || true)"
   n="${rootp##*[!0-9]}"
   if [[ "$n" == 3 || "$n" == 5 ]]; then

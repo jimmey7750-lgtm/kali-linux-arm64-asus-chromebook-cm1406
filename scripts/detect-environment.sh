@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# detect-environment.sh — identifie l'environnement d'exécution et ses limites
-#
-# Statut : PASS (testé dans le bac à sable x86_64 et prévu pour Crostini/VT2)
-# Sortie : ligne lisible + JSON sur stdout (ex: {"environment":"crostini"})
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 

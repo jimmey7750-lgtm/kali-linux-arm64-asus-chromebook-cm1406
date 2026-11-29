@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-preflight.sh — preflight produit un rapport avec états lisibles
 set -u
 cd "$(dirname "$0")/.."
 rc=0
@@ -9,7 +8,6 @@ echo "$out" | grep -q 'mode installation interne' || { echo "FAIL: l'état du ve
 report="$(bash scripts/preflight.sh 2>/dev/null >/dev/null; ls -t output/preflight-*.txt 2>/dev/null | head -1)"
 [[ -n "$report" && -s "$report" ]] || { echo "FAIL: rapport preflight non écrit"; rc=1; }
 echo "PASS: preflight + rapport ($report)"
-# --strict doit échouer hors matériel (états PARTIAL attendus) mais sortir proprement
 if bash scripts/preflight.sh --strict >/dev/null 2>&1; then
   echo "PASS: preflight --strict (tout PASS — inattendu hors matériel mais cohérent)"
 else

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# run-tests.sh — lance tous les tests + vérification syntaxique (bash -n)
 set -u
 cd "$(dirname "$0")/.."
 pass=0; fail=0

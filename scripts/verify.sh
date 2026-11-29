@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# verify.sh — statuts de validation et verrou du mode interne
-#
-# Sous-commandes :
-#   audit                  état global PASS/PARTIAL/BLOCKED de toutes les phases
-#   attest <condition>     enregistre une preuve humaine (usb-test, authorization…)
-#   check-internal-gate    vérifie les 9 conditions et écrit/retire le verrou
-#   lock-internal          re-verrouille immédiatement le mode interne
-#
-# Statuts : PASS / PARTIAL / BLOCKED — jamais de PASS par déduction.
-# =============================================================================
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$KALI_PROJ_ROOT/config/device.conf"
@@ -35,9 +24,15 @@ EOF
 
   attest)
     cond="${1:-}"
-    [[ -n "$cond" ]] || die "usage : verify.sh attest <usb-test|authorization|boot-internal-demonstrated>"
+    [[ -n "$cond" ]] || die "usage : verify.sh attest <board|usb-test|boot-internal-demonstrated|recovery-usb|authorization>"
     file="$STATE_DIR/attest-$cond"
     case "$cond" in
+      board)
+        confirm "$cond" "Attestez-vous que le device tree de cet appareil indique google,tarkin (lu depuis VT2) ? Tapez « $cond »"
+        ;;
+      recovery-usb)
+        confirm "$cond" "Attestez-vous avoir créé et testé la clé de récupération ChromeOS ? Tapez « $cond »"
+        ;;
       usb-test)
         confirm "$cond" "Attestez-vous que Kali a démarré depuis USB avec Wi-Fi, écran, clavier et touchpad fonctionnels ? Tapez « $cond »"
         ;;
@@ -55,29 +50,21 @@ EOF
 
   check-internal-gate)
     ok=1; declare -a lines=()
-    chk() { # chk <nom> <test-cmd...>
+    chk() {
       if "$@" >/dev/null 2>&1; then lines+=("PASS  $1"); else lines+=("BLOCKED $1"); ok=0; fi
     }
-    # 1. Identité carte (attestation humaine après collecte VT2)
     if [[ -f "$STATE_DIR/attest-board" ]]; then
       chk "1. identité carte attestée (google,tarkin)" test -f "$STATE_DIR/attest-board"
     else
       lines+=("BLOCKED 1. identité carte — lancez d'abord verify.sh attest board après la collecte VT2"); ok=0
     fi
-    # 2-3. Cartographie + verdict bootchain
     chk "2. cartographie partitions (check-bootchain exécuté)" bash -c 'ls "$KALI_PROJ_ROOT"/output/bootchain-verdict-*.txt >/dev/null 2>&1'
     chk "3. bootchain comprise (rapport présent)" bash -c 'grep -q "ARCH A" "$KALI_PROJ_ROOT"/output/bootchain-verdict-*.txt >/dev/null 2>&1'
-    # 4. Boot interne démontré
     chk "4. boot interne démontré (attestation)" test -f "$STATE_DIR/attest-boot-internal-demonstrated"
-    # 5. Test USB réussi
     chk "5. Kali testé sur USB (attestation)" test -f "$STATE_DIR/attest-usb-test"
-    # 6. Sauvegardes vérifiées
-    chk "6. sauvegardes kernel vérifiées (sha256)" bash -c 'cd "$KALI_PROJ_ROOT/build/backups" && ls *.sha256 >/dev/null 2>&1 && sha256sum -c *.sha256 >/dev/null 2>&1'
-    # 7. USB récupération ChromeOS
+    chk "6. sauvegardes kernel p2 et p4 vérifiées (sha256)" bash -c 'cd "$KALI_PROJ_ROOT/build/backups" && ls kern-slot-mmcblk0p2-*.sha256 kern-slot-mmcblk0p4-*.sha256 >/dev/null 2>&1 && sha256sum -c kern-slot-*.sha256 >/dev/null 2>&1'
     chk "7. USB récupération ChromeOS (attestation)" test -f "$STATE_DIR/attest-recovery-usb"
-    # 8. Plan récupération
     chk "8. plan de récupération documenté" bash -c 'ls "$KALI_PROJ_ROOT"/output/recovery-plan-*.txt >/dev/null 2>&1'
-    # 9. Autorisation explicite
     chk "9. autorisation humaine explicite" test -f "$STATE_DIR/attest-authorization"
 
     printf '%s\n' "${lines[@]}" | tee -a "$KALI_LOG"
