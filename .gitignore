@@ -1,0 +1,9 @@
+logs/*.log
+output/*
+build/*
+!output/.gitkeep
+!build/.gitkeep
+.state/*
+!.state/.gitkeep
+ref-repo/
+*.tmp

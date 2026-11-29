@@ -1,0 +1,13 @@
+# Exemple de sortie IDENTIFY-BOARD en bac à sable x86_64 (HORS matériel Chromebook)
+=== IDENTITÉ MATÉRIELLE — 2026-11-29T12:32:17+00:00 — env=native-x86 ===
+DT model      : NON VÉRIFIÉ (/proc/device-tree absent — VM sans DT ou environnement masqué)
+uname -m      : x86_64
+uname -r      : 6.1.189+
+CPU           : NON VÉRIFIÉ depuis cet environnement
+Cœurs         : 2
+crossystem    : ABSENT ici — à exécuter depuis VT2 en Developer Mode :
+    crossystem hwid mainfw_type devsw_boot dev_boot_external dev_boot_usb dev_boot_signed_only
+eMMC          : NON VÉRIFIÉ ici (masqué par Crostini) — commande VT2 :
+    lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL /dev/mmcblk0
+DRM devices   : NON VÉRIFIÉ ici (pas de /dev/dri)
+=== Rapport complet : /home/user/kali-cm1406/output/board-identity-20261129-123217.txt ===
