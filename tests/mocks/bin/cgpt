@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# mock cgpt: canned read outputs; writes append to $MOCK_CGPT_LOG
+set -u
+LOG="${MOCK_CGPT_LOG:-/tmp/kt-mock-cgpt.log}"
+if [[ "$1" == "show" ]]; then
+  shift; idx=""; field=""; dev=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -i) idx="$2"; shift 2 ;;
+      -t|-l|-u|-S|-T|-P) field="$1"; shift 2 ;;
+      -b|-s) shift 2 ;;
+      *) dev="$1"; shift ;;
+    esac
+  done
+  case "$field" in
+    -t) echo "fe3a2a5d-4f32-41a7-b725-accc3285a309" ;;
+    -l) if [[ "$idx" == 1 ]]; then echo "KERN-A"; else echo "KALI"; fi ;;
+    -u) echo "1234abcd-5678-ef01-2345-6789abcdef01" ;;
+    -S) echo "1" ;;
+    -T) echo "1" ;;
+    -P) echo "15" ;;
+    *)  echo "Label: x"; echo "Priority: 15"; echo "Successful: 1"; echo "Attrs=8000000000000000" ;;
+  esac
+  exit 0
+fi
+echo "cgpt $*" >> "$LOG"
+exit 0

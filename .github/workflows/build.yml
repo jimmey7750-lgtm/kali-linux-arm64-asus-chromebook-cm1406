@@ -1,0 +1,32 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  rootfs-dryrun:
+    # The real rootfs build only runs on the ARM64 Chromebook (it repacks the
+    # device's own ChromeOS kernel). CI validates the build SCRIPTS instead.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate rootfs pipeline scripts
+        run: |
+          set -e
+          bash -n install/rootfs.sh install/kernel.sh install/storage.sh \
+                  install/configure-kali.sh install/finalize.sh install/install-usb.sh
+          grep -q 'kali-rolling' install/rootfs.sh
+          grep -q 'SHA256SUMS' install/rootfs.sh
+          # no actual pacman invocations in the Kali pipeline (mentions in comments are fine)
+          if grep -nE '^[[:space:]]*pacman[[:space:]]' install/*.sh; then
+            echo "pacman must not be invoked in the Kali pipeline"; exit 1
+          fi
+      - name: Validate project metadata
+        run: |
+          set -e
+          test -s VERSION
+          test -s LICENSE
+          test -s README.md
+          grep -q 'google,tarkin' config/cm1406.yaml

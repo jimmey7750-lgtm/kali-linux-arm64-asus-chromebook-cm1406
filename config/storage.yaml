@@ -1,0 +1,34 @@
+# config/storage.yaml — external-storage policy (the internal eMMC is FORBIDDEN).
+
+targets:
+  allowed_transport: usb             # USB sticks, SATA/NVMe enclosures over USB
+  min_recommended_gib: 32
+  min_absolute_gib: 4
+  min_install_free_gib: 3            # free space required on the fresh rootfs
+  require_whole_disk: true           # partitions are never targets
+  require_usb_sysfs_path: true       # /sys/block/*/device must be under usb/
+  forbidden_patterns:
+    - "*mmcblk*"                     # internal eMMC
+  forbidden_if_hosts_system: true    # refuses any disk mounting /, /home, /var, ...
+  forbidden_if_is_rootdev: true      # refuses the disk ChromeOS runs from
+
+layout:
+  table: GPT
+  partitions:
+    - index: 1
+      type: kernel
+      label: KERN-A
+      size_mib: 64
+      priority: 15
+      attempts: 1
+      successful: 1
+    - index: 2
+      type: data
+      label: KALI
+      filesystem: ext4
+      size: rest                     # whole-disk minus 64 MiB kernel minus 1 MiB tail
+
+resume:
+  state_dir: /var/tmp/kali-tarkin-install
+  refuse_if_partuuid_mismatch: true  # never resume onto a different stick
+  keep_downloads: true               # verified downloads survive interruption

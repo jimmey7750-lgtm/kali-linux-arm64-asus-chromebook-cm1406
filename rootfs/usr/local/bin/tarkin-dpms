@@ -1,0 +1,15 @@
+#!/bin/bash
+# tarkin-dpms — screen blanking / DPMS helpers (works on X11; Wayland: swayidle hint).
+set -u
+case "${1:-status}" in
+  status)
+    if [[ -n "${DISPLAY:-}" ]] && command -v xset >/dev/null 2>&1; then
+      xset q 2>/dev/null | grep -A1 'DPMS' || true
+    else
+      echo "no X display (Wayland session: use your compositor's idle settings)"
+    fi
+    ;;
+  off)  [[ -n "${DISPLAY:-}" ]] && command -v xset >/dev/null 2>&1 && xset dpms force off ;;
+  on)   [[ -n "${DISPLAY:-}" ]] && command -v xset >/dev/null 2>&1 && xset dpms force on ;;
+  *) echo "usage: tarkin-dpms [status|off|on]"; exit 1 ;;
+esac

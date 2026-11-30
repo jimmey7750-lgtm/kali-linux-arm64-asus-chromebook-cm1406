@@ -1,0 +1,108 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/firstboot — first-boot finalisation (ADAPTED FROM the
+# reference firstboot: Arch/pacman + mirror.archlinuxarm.org became APT + network
+# wait; the desktop install now runs the Kali desktop/hyprland installers).
+#
+# Modes:
+#   (no args)  ExecCondition: exit 0 while first-boot should still run
+#   run        the actual work (called by tarkin-firstboot.service)
+set -u
+
+FB=/var/lib/kali-tarkin
+PENDING="$FB/firstboot.pending"
+FAILED="$FB/firstboot.failed"
+REASON="$FB/firstboot.reason"
+ATTEMPTS="$FB/firstboot.attempts"
+WIFI_IFACE="${WIFI_IFACE:-wlan0}"
+MAX_WAIT="${FIRSTBOOT_NET_WAIT:-180}"
+
+if [[ "${1:-}" != "run" ]]; then
+  # ExecCondition: run only while pending exists and we have not failed too often
+  [[ -f "$PENDING" ]] || exit 1
+  n="$(cat "$ATTEMPTS" 2>/dev/null || echo 0)"
+  (( n < 5 )) || exit 1
+  exit 0
+fi
+
+mkdir -p "$FB"
+echo $(( $(cat "$ATTEMPTS" 2>/dev/null || echo 0) + 1 )) > "$ATTEMPTS"
+echo "$(date -u +%FT%TZ)" > "$FB/firstboot.start"
+
+fail() {
+  echo "$1" > "$REASON"
+  touch "$FAILED"
+  rm -f "$PENDING"
+  exit 1
+}
+
+log() { echo "[firstboot] $*"; }
+
+# --- 1. wait for the network (needed for APT) --------------------------------
+log "waiting up to ${MAX_WAIT}s for a network..."
+net_ok=0
+for _ in $(seq 1 $((MAX_WAIT / 3))); do
+  if ip route 2>/dev/null | grep -q default; then net_ok=1; break; fi
+  # try to connect to a saved network via nmcli/wpa if available
+  if command -v nmcli >/dev/null 2>&1 && nmcli -t -f DEVICE,STATE device 2>/dev/null | grep -q ':connected'; then
+    net_ok=1; break
+  fi
+  sleep 3
+done
+(( net_ok )) || fail "no network after ${MAX_WAIT}s (Wi-Fi not associated). Connect with: sudo tarkin-wifi \"Network\", then run: sudo kali-tarkin-desktop"
+log "network is up"
+
+# --- 2. finalise packages ----------------------------------------------------
+export DEBIAN_FRONTEND=noninteractive
+if [[ -f /etc/tarkin/firstboot.conf ]]; then
+  # shellcheck disable=SC1091
+  . /etc/tarkin/firstboot.conf
+fi
+WM="${FIRSTBOOT_WM:-none}"
+
+if command -v apt-get >/dev/null 2>&1; then
+  log "apt-get update..."
+  apt-get update -o Acquire::Retries=3 || log "apt-get update failed (continuing)"
+  case "$WM" in
+    xfce)
+      log "installing XFCE desktop..."
+      if ! bash /usr/local/libexec/tarkin/desktop-install xfce; then
+        fail "XFCE desktop install failed (apt). Network ok? See /var/log/kali-tarkin/firstboot.log"
+      fi ;;
+    hyprland)
+      log "installing Hyprland desktop (experimental)..."
+      if ! bash /usr/local/libexec/tarkin/desktop-install hyprland; then
+        log "Hyprland install failed; falling back to XFCE..."
+        if ! bash /usr/local/libexec/tarkin/desktop-install xfce; then
+          fail "desktop install failed (apt)."
+        fi
+      fi ;;
+    *)
+      log "terminal profile: installing base extras only"
+      apt-get install -y --no-install-recommends kali-defaults kali-menu 2>/dev/null || true ;;
+  esac
+else
+  fail "apt-get missing — not a Kali rootfs?"
+fi
+
+# --- 3. GPU stack (experimental, never blocks first boot) ---------------------
+if [[ -x /usr/local/libexec/tarkin/gpu-setup ]]; then
+  bash /usr/local/libexec/tarkin/gpu-setup || log "GPU setup skipped/failed (software rendering remains available)"
+fi
+
+# --- 4. hardware conveniences --------------------------------------------------
+systemctl enable tarkin-console.service 2>/dev/null || true
+if [[ "$WM" == none ]]; then
+  systemctl enable tarkin-console.service 2>/dev/null || true
+else
+  # a display manager owns the seat now
+  systemctl disable tarkin-console.service 2>/dev/null || true
+fi
+systemctl start tarkin-bootcheck.service 2>/dev/null || true
+
+# --- 5. done -------------------------------------------------------------------
+rm -f "$PENDING" "$FAILED" "$REASON"
+echo "$(date -u +%FT%TZ)" > "$FB/firstboot.done"
+sync
+log "first boot finished OK; rebooting in 5s to start the desktop cleanly"
+sleep 5
+systemctl reboot

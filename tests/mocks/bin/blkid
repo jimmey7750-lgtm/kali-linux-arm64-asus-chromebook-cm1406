@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# mock blkid: returns a fixed PARTUUID
+set -u
+if [[ "${1:-}" == "-s" && "${2:-}" == "PARTUUID" ]]; then
+  echo "aaaa1111-bbbb-cccc-dddd-eeeeffff0000"
+  exit 0
+fi
+echo "/dev/mock1: UUID=\"x\" PARTUUID=\"aaaa1111-bbbb-cccc-dddd-eeeeffff0000\""
+exit 0

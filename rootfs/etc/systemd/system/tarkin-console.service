@@ -1,0 +1,20 @@
+[Unit]
+# Terminal console session (cage + foot) when no graphical desktop is installed.
+# ADAPTED FROM the reference tarkin-console.service: User=alarm -> kali.
+Description=Kali Tarkin console (cage + foot)
+After=seatd.service systemd-user-sessions.service
+Wants=seatd.service
+# Only when no display manager / graphical session claims the seat:
+ExecCondition=/usr/local/libexec/tarkin/display-guard
+
+[Service]
+Type=simple
+User=kali
+SupplementaryGroups=video input render audio seat tty
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+ExecStart=/usr/local/libexec/tarkin/console
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

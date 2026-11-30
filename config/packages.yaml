@@ -1,0 +1,75 @@
+# config/packages.yaml — APT package profiles (pacman/Arch packages are FORBIDDEN).
+# Profiles are combinable: minimal ⊂ desktop, minimal ⊂ security.
+
+rootfs:
+  method_preferred: debootstrap      # debootstrap --arch arm64 kali-rolling
+  fallback: verified-tarball         # official Kali ARM64 rootfs + SHA256SUMS + GPG
+  suite: kali-rolling
+  arch: arm64
+  mirror: https://kali.download/kali
+  # No URL is hardcoded without a co-located SHA256SUMS; see install/rootfs.sh.
+
+kernel_policy:
+  hold_packages: [linux-image-*, linux-headers-*, linux-kbuild-*, linux-libc-dev*]
+  pin_priority: -1                   # apt can NEVER install/replace the boot kernel
+  never_touch: [kernel-partition, cmdline, vboot-signature]
+
+profiles:
+  minimal:
+    base:
+      - systemd
+      - sudo
+      - apt
+      - ca-certificates
+      - gnupg
+      - locales
+      - keyboard-configuration
+      - iproute2
+      - isc-dhcp-client
+      - wpasupplicant
+      - wireless-regdb
+      - iw
+      - usbutils
+      - pciutils
+      - seatd
+      - cage
+      - foot
+      - dialog
+      - nano
+      - firmware-mediatek
+      - linux-firmware
+      - pipewire
+      - pipewire-pulse
+      - wireplumber
+      - alsa-utils
+      - bluez
+      - network-manager
+      - openssl
+      - curl
+      - wget
+      - net-tools
+      - rsync
+    ssh_default: disabled            # never auto-enable SSH
+  desktop:
+    extends: minimal
+    add:
+      - kali-desktop-xfce
+      - xserver-xorg
+      - lightdm
+      - lightdm-gtk-greeter
+      - kali-menu
+      - firefox-esr
+      - pavucontrol
+      - xfce4-terminal
+      - gnome-themes-extra
+  security:
+    extends: minimal
+    add:
+      - kali-tools-top10
+  full:
+    extends: [desktop, security]
+
+update_policy:
+  command: update-kali               # wrapper that keeps the kernel hold intact
+  separation: packages-vs-boot       # APT updates never touch the boot layer
+  apt_verification: never-disabled

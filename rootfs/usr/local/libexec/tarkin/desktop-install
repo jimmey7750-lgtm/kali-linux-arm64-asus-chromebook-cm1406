@@ -1,0 +1,35 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/desktop-install — install a Kali desktop profile with APT.
+# Used by firstboot. Debian/Kali packages only (NO pacman, NO Arch).
+# Usage: desktop-install xfce|hyprland|base
+set -u
+PROFILE="${1:-base}"
+export DEBIAN_FRONTEND=noninteractive
+
+apt_install() {
+  apt-get install -y --no-install-recommends "$@" || apt-get install -y "$@"
+}
+
+case "$PROFILE" in
+  xfce)
+    apt_install kali-desktop-xfce lightdm lightdm-gtk-greeter || exit 1
+    apt_install firefox-esr xfce4-terminal thunar pavucontrol network-manager-gnome || true
+    # make LightDM the graphical target
+    systemctl set-default graphical.target 2>/dev/null || true
+    systemctl enable lightdm.service 2>/dev/null || true
+    ;;
+  hyprland)
+    # Experimental: Hyprland on Mali-G57 needs the ChromeOS libmali (see gpu-setup).
+    # If the packages are unavailable, return non-zero so the caller can fall back.
+    apt_install hyprland xdg-desktop-portal-hyprland waybar wofi foot || exit 1
+    apt_install lightdm || true
+    # Keep LightDM disabled: Hyprland is started from the tty session by tarkin-session
+    systemctl set-default multi-user.target 2>/dev/null || true
+    ;;
+  base)
+    apt_install kali-defaults kali-menu || true
+    ;;
+  *)
+    echo "unknown profile: $PROFILE" >&2; exit 2 ;;
+esac
+exit 0

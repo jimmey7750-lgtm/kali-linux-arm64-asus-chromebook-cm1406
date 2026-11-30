@@ -1,0 +1,26 @@
+#!/bin/bash
+# tarkin-audio-test — speaker/headphone test (EXPERIMENTAL until validated on hardware).
+set -u
+echo "== audio devices =="
+[[ -r /proc/asound/cards ]] && cat /proc/asound/cards || { echo "no sound cards visible"; exit 1; }
+
+echo "== output sinks (PipeWire/Pulse) =="
+if command -v pactl >/dev/null 2>&1; then
+  pactl list short sinks 2>/dev/null || true
+elif command -v pw-cli >/dev/null 2>&1; then
+  pw-cli list-objects Node 2>/dev/null | grep -E 'node.name|media.class' | head -n 20 || true
+fi
+
+echo "== speaker test (3s per channel) =="
+if command -v speaker-test >/dev/null 2>&1; then
+  speaker-test -t wav -c 2 -l 1 -D default 2>/dev/null | tail -n 5 || true
+  echo "Did you hear left/right tones? If not, see docs/AUDIO.md."
+else
+  echo "speaker-test not installed (apt install alsa-utils)"
+fi
+
+echo "== Bluetooth audio =="
+if command -v pactl >/dev/null 2>&1; then
+  pactl list short sinks 2>/dev/null | grep -i bluez && echo "Bluetooth sink present" || echo "no Bluetooth sink (pair first: bluetoothctl)"
+fi
+exit 0

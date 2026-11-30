@@ -1,0 +1,28 @@
+#!/bin/bash
+# tarkin-diag — quick hardware/service diagnostic of the running Kali Tarkin system.
+set -u
+echo "=== KALI TARKIN DIAGNOSTIC ==="
+echo "version : $(cat /etc/tarkin/version 2>/dev/null || echo '?')"
+echo "kernel  : $(uname -r)   arch: $(uname -m)"
+echo "root    : $(findmnt -n -o SOURCE,FSTYPE,LABEL / 2>/dev/null)"
+echo "uptime  : $(uptime -p 2>/dev/null)"
+echo
+echo "-- display --"
+ls /sys/class/drm 2>/dev/null | tr '\n' ' '; echo
+echo "-- gpu --"
+if command -v tarkin-gpu-check >/dev/null 2>&1; then tarkin-gpu-check --quiet; fi
+echo "-- wifi --"
+ip -br link 2>/dev/null | grep -E 'wl|wlan' || echo "no wlan iface"
+iw dev wlan0 link 2>/dev/null | head -n 3 || true
+echo "-- audio --"
+[[ -r /proc/asound/cards ]] && cat /proc/asound/cards || echo "no sound cards"
+echo "-- input --"
+grep -E 'Name|Phys' /proc/bus/input/devices 2>/dev/null | head -n 12
+echo "-- services --"
+systemctl is-active tarkin-console tarkin-bootcheck seatd 2>/dev/null
+systemctl --failed --no-pager 2>/dev/null | head -n 10
+echo "-- disk --"
+df -h / | tail -n 1
+echo "-- journal (errors, last 10) --"
+journalctl -p err -n 10 --no-pager 2>/dev/null || true
+echo "============================="

@@ -1,111 +1,62 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-source "$KALI_PROJ_ROOT/config/device.conf"
+set -euo pipefail
+# scripts/configure-boot.sh — adjust the boot flags / kernel cmdline of a Kali Tarkin
+# stick without touching ChromeOS. ADAPTED FROM the reference scripts/set-cmdline.sh
+# and its crossystem flag handling; the reference's repack method is reused directly.
+#
+# Usage:
+#   sudo bash scripts/configure-boot.sh --flags            # enable USB boot flags
+#   sudo bash scripts/configure-boot.sh --cmdline MODE /dev/sdX1
+#     MODE: normal | debug | probe | same   (same = keep stock cmdline)
 
-usage() {
-  cat <<'EOF'
-usage : sudo bash configure-boot.sh [--target DEV] [--kali-partuuid UUID|--usb]
-        [--dry-run|--execute] [--kernel-bin FICHIER]
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/chromeos.sh
+. "$REPO_ROOT/scripts/lib/chromeos.sh"
+# shellcheck source=lib/logging.sh
+. "$REPO_ROOT/scripts/lib/logging.sh"
+# shellcheck source=lib/boot.sh
+. "$REPO_ROOT/scripts/lib/boot.sh"
 
-prépare un kernel vboot signé avec les devkeys et une cmdline qui pointe vers
-le rootfs Kali.
-  --target DEV      partition où écrire le kernel signé (mmcblk refusé)
-  --kali-partuuid U cmdline root=PARTUUID=<U>
-  --usb             cmdline root=PARTUUID=%U/PARTNROFF=1 (root = partition N+1)
-  --kernel-bin F    kernel source ; sinon le kernel ChromeOS actif via rootdev
-  --dry-run         défaut : affiche le plan sans écrire
-  --execute         exécute
-sans --target le kernel signé est gardé dans build/kali.kpart.
-EOF
-}
-
-DRY="${KALI_DRY_RUN:-1}"
-TARGET=""; ROOTARGS=""; KERNELBIN=""
+MODE=""; PART=""
+DO_FLAGS=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --target) TARGET="${2:-}"; shift 2 ;;
-    --kali-partuuid) ROOTARGS="root=PARTUUID=${2:-} rootwait rw noinitrd net.ifnames=0"; shift 2 ;;
-    --usb) ROOTARGS="root=PARTUUID=%U/PARTNROFF=1 rootwait rw noinitrd net.ifnames=0"; shift ;;
-    --kernel-bin) KERNELBIN="${2:-}"; shift 2 ;;
-    --dry-run) DRY=1; shift ;;
-    --execute) DRY=0; shift ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage; die "argument inconnu : $1" ;;
+    --flags) DO_FLAGS=1; shift ;;
+    --cmdline) MODE="${2:?--cmdline needs a mode}"; PART="${3:?--cmdline needs a kernel partition}"; shift 3 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "[-] Unknown argument: $1" >&2; exit 1 ;;
   esac
 done
-export KALI_DRY_RUN="$DRY"
 
-[[ -n "$ROOTARGS" ]] || die "précisez --kali-partuuid <UUID> ou --usb (voir --help)"
+[[ "$EUID" -eq 0 ]] || { echo "[-] Run as root." >&2; exit 1; }
+kt_banner "configure-boot"
 
-info "=== configure-boot — mode $([[ $DRY == 1 ]] && echo SIMULATION || echo EXÉCUTION) ==="
-
-assert_not_crostini_for_writes
-if [[ "$DRY" == 0 ]]; then require_root; fi
-if [[ -n "$TARGET" ]]; then
-  case "$TARGET" in
-    *mmcblk*|*mtd*|*nand*) die "REFUS : $TARGET ressemble à un stockage interne." ;;
-  esac
+if (( DO_FLAGS )); then
+  echo "== Enabling developer USB boot flags..."
+  tarkin_enable_usb_boot || { echo "[-] Could not enable USB boot flags." >&2; exit 1; }
+  echo "   $(tarkin_usb_boot_state) dev_boot_signed_only=$(crossystem dev_boot_signed_only 2>/dev/null)"
 fi
 
-if [[ -n "$KERNELBIN" ]]; then
-  [[ -f "$KERNELBIN" || -b "$KERNELBIN" ]] || die "kernel source introuvable : $KERNELBIN"
-  info "kernel source : $KERNELBIN"
-else
-  if require_tools rootdev futility dd; then
-    kdisk="$(rootdev -s -d)"; kroot="$(rootdev -s)"
-    kn="${kroot##*[!0-9]}"
-    [[ "$kn" == 3 || "$kn" == 5 ]] || die "partition racine ChromeOS inattendue : $kroot"
-    kpn=$((kn-1)); KERNELBIN="$(printf '%sp%s' "$kdisk" "$kpn")"
-    info "kernel ChromeOS actif détecté : $KERNELBIN (slot $([[ $kn == 3 ]] && echo A || echo B))"
-  elif [[ "$DRY" == 1 ]]; then
-    warn "[SIMULATION] source kernel : kernel ChromeOS actif via rootdev — BLOCKED ici (outils absents : exécutez depuis VT2)"
-    warn "[SIMULATION] futility vbutil_kernel --repack kali.kpart --oldblob <kernel actif> --keyblock devkeys --signprivate devkeys --config cmdline --flags $KERNEL_KEYBLOCK_FLAGS"
-    warn "[SIMULATION] puis vérification, écriture, relecture et nouvelle vérification avant tout redémarrage"
-    exit 0
+if [[ -n "$MODE" ]]; then
+  [[ -b "$PART" ]] || { echo "[-] Not a block device: $PART" >&2; exit 1; }
+  command -v futility >/dev/null 2>&1 || { echo "[-] futility missing." >&2; exit 1; }
+  echo "== Re-signing the kernel on $PART with cmdline mode: $MODE"
+  TMP="$(mktemp -d /var/tmp/kt-cb.XXXXXX)"; trap 'rm -rf "$TMP"' EXIT
+  dev="${PART%[0-9]*}"
+  stock_part="$(kt_active_chromeos_kernel_part 2>/dev/null || true)"
+  [[ -n "$stock_part" && -b "$stock_part" ]] || { echo "[-] Cannot find the stock ChromeOS kernel partition." >&2; exit 1; }
+  dd if="$stock_part" of="$TMP/stock.bin" bs=1M status=none
+  if [[ "$MODE" == same ]]; then
+    kt_kernel_repack "$TMP/stock.bin" "$TMP/kernel.bin" "-" 0
   else
-    die "BLOCKED : futility ou rootdev absents. Exécutez depuis VT2 ou fournissez --kernel-bin."
+    kt_build_cmdline "$MODE" > "$TMP/cmdline"
+    kt_kernel_repack "$TMP/stock.bin" "$TMP/kernel.bin" "$TMP/cmdline" 0
   fi
+  kt_kernel_size_ok "$TMP/kernel.bin" || { echo "[-] Signed kernel exceeds 64 MiB." >&2; exit 1; }
+  kt_write_and_verify_kernel "$TMP/kernel.bin" "$PART"
+  kt_set_kernel_attrs "$dev"
+  echo " [OK] kernel on $PART re-signed ($MODE) and verified."
 fi
 
-CMDLINE="$ROOTARGS lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1 console= loglevel=7 init=/sbin/init"
-info "cmdline prévue : $CMDLINE"
-
-tmp="$(mktemp -d /tmp/kali-boot.XXXXXX)"
-trap 'rm -rf "$tmp"' EXIT
-printf '%s\n' "$CMDLINE" > "$tmp/cmdline"
-
-if command -v futility >/dev/null 2>&1 && [[ -f "$DEVKEYS_KEYBLOCK" ]]; then
-  if [[ "$DRY" == 1 ]]; then
-    warn "[SIMULATION] futility vbutil_kernel --repack kali.kpart --oldblob <kernel actif> --keyblock devkeys --signprivate devkeys --config cmdline --flags $KERNEL_KEYBLOCK_FLAGS"
-    warn "[SIMULATION] puis futility vbutil_kernel --verify kali.kpart, écriture, relecture, nouvelle vérification"
-  else
-    if [[ -b "$KERNELBIN" ]]; then
-      dd if="$KERNELBIN" of="$tmp/kernel.bin" bs=1M status=none
-    else
-      cp "$KERNELBIN" "$tmp/kernel.bin"
-    fi
-    futility vbutil_kernel --repack "$tmp/kali.kpart" --oldblob "$tmp/kernel.bin" \
-      --keyblock "$DEVKEYS_KEYBLOCK" --signprivate "$DEVKEYS_PRIVKEY" \
-      --config "$tmp/cmdline" --flags "$KERNEL_KEYBLOCK_FLAGS" || die "repack échoué"
-    futility vbutil_kernel --verify "$tmp/kali.kpart" >/dev/null || die "vérification du kernel repacké échouée"
-    ok "kernel signé : $tmp/kali.kpart"
-    if [[ -n "$TARGET" ]]; then
-      confirm "$TARGET" "Tout le contenu de la partition cible sera remplacé. Tapez le nom du périphérique pour confirmer"
-      run "écriture kernel vers $TARGET" dd if="$tmp/kali.kpart" of="$TARGET" bs=1M conv=fsync status=none
-      run "sync" sync
-      ksz="$(stat -c %s "$tmp/kali.kpart")"
-      head -c "$ksz" "$TARGET" > "$tmp/readback.bin"
-      futility vbutil_kernel --verify "$tmp/readback.bin" >/dev/null || die "relecture KO — ne redémarrez pas sur ce slot"
-      ok "kernel écrit et revérifié sur $TARGET"
-    else
-      cp "$tmp/kali.kpart" "$KALI_PROJ_ROOT/build/kali.kpart"
-      ok "kernel signé conservé dans build/kali.kpart"
-    fi
-  fi
-else
-  die "BLOCKED : futility ou devkeys absents — exécution prévue depuis VT2. Rien n'a été modifié."
-fi
-
-info "Relire et revérifier chaque écriture de slot kernel avant de redémarrer."
-info "Les flags du keyblock doivent rester à $KERNEL_KEYBLOCK_FLAGS : 0x1 fige le boot sur tarkin."
+(( DO_FLAGS )) || [[ -n "$MODE" ]] || { echo "Nothing to do: pass --flags and/or --cmdline MODE /dev/sdX1"; exit 1; }
+echo "DONE"

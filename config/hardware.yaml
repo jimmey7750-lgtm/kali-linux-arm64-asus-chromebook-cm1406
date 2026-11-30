@@ -1,0 +1,53 @@
+# config/hardware.yaml — CM1406 hardware inventory and expected Kali behaviour.
+# Status values: verified | works-on-reference | adapted-untested | experimental | non-functional
+
+display:
+  panel: internal_eDP
+  kms: required                     # DRM/KMS must probe at boot
+  backlight: sysfs                  # /sys/class/backlight
+  fallback: software_rendering
+  status: adapted-untested
+
+gpu:
+  model: Mali-G57 MC2
+  driver: panthor                   # kernel side (ChromeOS kernel)
+  userspace: chromeos-libmali       # staged from the device; EXPERIMENTAL
+  wayland: experimental
+  status: experimental              # never claim GPU works without validation
+
+wifi:
+  chip: MediaTek MT7925
+  module: mt7925e
+  firmware_dir: /usr/lib/firmware/updates/mediatek/mt7925
+  firmware_blobs:
+    - WIFI_MT7925_PATCH_MCU_1_1_hdr.bin
+    - WIFI_RAM_CODE_MT7925_1_1.bin
+    - BT_RAM_CODE_MT7925_1_1_hdr.bin
+  status: works-on-reference         # Wi-Fi documented working on the reference project
+
+bluetooth:
+  chip: MediaTek (MT7925 combo)
+  status: experimental
+
+audio:
+  server: pipewire
+  session_manager: wireplumber
+  speakers: expected-working
+  headphone_jack: experimental
+  microphone: experimental
+  bluetooth_audio: experimental
+
+keyboard:
+  type: chromebook-internal
+  top_row: brightness-volume-etc     # handled by hardware/keyboard/chromeos-keys.sh
+  status: adapted-untested
+
+touchpad:
+  driver: libinput
+  config: hardware/touchpad/libinput-local.conf
+  status: adapted-untested
+
+power:
+  governor_default: teo              # from the ChromeOS cmdline
+  performance_profiles: manual-only  # never auto-enable
+  suspend_resume: experimental

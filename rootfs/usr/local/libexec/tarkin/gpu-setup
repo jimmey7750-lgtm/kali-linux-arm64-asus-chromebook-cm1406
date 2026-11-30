@@ -1,0 +1,36 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/gpu-setup — EXPERIMENTAL Mali-G57 desktop preparation.
+# Stages the ChromeOS libmali blob (copied onto the stick at install time) so the
+# Hyprland/Wayland desktop can use GPU acceleration. On any failure it leaves the
+# system on software rendering — it never breaks the boot.
+set -u
+STAGE=/usr/lib/kali-tarkin/libmali
+TARGET=/usr/lib/aarch64-linux-gnu
+
+log() { echo "[gpu-setup] $*"; }
+
+[[ -d "$STAGE" ]] || { log "no staged libmali (GPU acceleration unavailable; software rendering stays)"; exit 0; }
+
+# Only proceed if a Wayland desktop was chosen
+if [[ ! -f /etc/tarkin/firstboot.conf ]] || ! grep -q 'FIRSTBOOT_WM=hyprland' /etc/tarkin/firstboot.conf 2>/dev/null; then
+  log "not a Hyprland first boot; libmali stays staged only"; exit 0
+fi
+
+MALLIB="$(find "$STAGE" -maxdepth 1 -name 'libmali*.so*' 2>/dev/null | head -n1)"
+[[ -n "$MALLIB" ]] || { log "staged dir has no libmali blob"; exit 0; }
+
+log "installing Mali userspace from $MALLIB (EXPERIMENTAL)"
+mkdir -p "$TARGET/kali-tarkin"
+cp -a "$MALLIB" "$TARGET/kali-tarkin/" || { log "copy failed"; exit 0; }
+BLOB_NAME="$(basename "$MALLIB")"
+
+# Link the standard names to the blob (Kali's mesa stays installed as fallback:
+# the links are only added if they do not already exist).
+for name in libEGL.so libGLESv2.so libgbm.so; do
+  if [[ ! -e "$TARGET/$name" ]]; then
+    ln -sfn "kali-tarkin/$BLOB_NAME" "$TARGET/$name" 2>/dev/null || true
+  fi
+done
+ldconfig 2>/dev/null || true
+log "done — verify with: tarkin-gpu-check"
+exit 0

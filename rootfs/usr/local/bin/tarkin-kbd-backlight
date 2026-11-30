@@ -1,0 +1,17 @@
+#!/bin/bash
+# tarkin-kbd-backlight — keyboard backlight control (available when hardware has it).
+set -u
+found=0
+for k in /sys/class/leds/*kbd_backlight*; do
+  [[ -e "$k/brightness" ]] || continue
+  found=1
+  case "${1:-status}" in
+    status) echo "$(basename "$(dirname "$k")"): $(cat "$k/brightness")/$(cat "$k/max_brightness")" ;;
+    on)     cat "$k/max_brightness" > "$k/brightness" ;;
+    off)    echo 0 > "$k/brightness" ;;
+    toggle) cur="$(cat "$k/brightness")"; max="$(cat "$k/max_brightness")"
+            if (( cur > 0 )); then echo 0 > "$k/brightness"; else echo "$max" > "$k/brightness"; fi ;;
+    *)      echo "usage: tarkin-kbd-backlight [status|on|off|toggle]"; exit 1 ;;
+  esac
+done
+(( found )) || { echo "no keyboard backlight on this machine"; exit 1; }

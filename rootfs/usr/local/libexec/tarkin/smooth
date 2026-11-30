@@ -1,0 +1,20 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/smooth — user-session smoothing tweaks (ADAPTED FROM
+# the reference tarkin-smooth: Arch gsettings/tweaks became Debian equivalents).
+set -u
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+# libinput touchpad defaults (via sway/hyprland-independent sysfs is not available;
+# we configure what exists).
+if command -v xinput >/dev/null 2>&1 && [[ -n "${DISPLAY:-}" ]]; then
+  for dev in $(xinput --list --name-only 2>/dev/null | grep -i touchpad); do
+    xinput set-prop "$dev" "libinput Accel Speed" 0.3 2>/dev/null || true
+    xinput set-prop "$dev" "libinput Natural Scrolling Enabled" 1 2>/dev/null || true
+  done
+fi
+
+# Smooth scrolling for GTK apps
+if command -v gsettings >/dev/null 2>&1; then
+  gsettings set org.gnome.desktop.interface enable-animations true 2>/dev/null || true
+fi
+exit 0

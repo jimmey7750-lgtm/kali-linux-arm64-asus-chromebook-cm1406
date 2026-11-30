@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# mock rootdev: MOCK_ROOTDEV_S=/dev/root-partition, MOCK_ROOTDEV_D=/dev/disk
+set -u
+disk="${MOCK_ROOTDEV_D:-/dev/mmcblk0}"
+part="${MOCK_ROOTDEV_S:-/dev/mmcblk0p3}"
+case "${1:-}" in
+  -s) [[ "${2:-}" == "-d" ]] && echo "$disk" || echo "$part" ;;
+  *)  echo "$part" ;;
+esac
+exit 0
