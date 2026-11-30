@@ -1,4 +1,4 @@
-# Kali Linux ARM64 on the ASUS Chromebook CM1406
+Kali Linux ARM64 on the ASUS Chromebook CM1406
 
 Scripts and procedures to run Kali Linux ARM64 from a USB drive on the ASUS Chromebook CM1406, with a locked and reversible path to the internal drive.
 
