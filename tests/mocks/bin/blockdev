@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# mock blockdev: --getsz returns a large sector count; others succeed
+set -u
+case "${1:-}" in
+  --getsz) echo 20971520 ;;
+  *) exit 0 ;;
+esac

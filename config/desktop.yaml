@@ -1,0 +1,42 @@
+# config/desktop.yaml — desktop environments for Kali Tarkin.
+# Rule: never promise GPU acceleration; every DE must have a software fallback.
+
+appearance:
+  background: dark                    # #1e1e1e
+  accent: kali-blue                  # #57abff
+  text: white                        # #ebebeb
+  contrast: high
+  animations: subtle
+  density: laptop                     # tuned for the CM1406 panel
+
+environments:
+  xfce:
+    packages_profile: desktop
+    display_manager: lightdm
+    session: startxfce4
+    gpu_required: false              # works on software rendering
+    status: adapted-untested
+  hyprland:
+    packages_profile: desktop
+    display_manager: none            # tty session via tarkin-session
+    session: Hyprland
+    gpu_required: false              # runs, but EXPERIMENTAL with libmali
+    libmali: experimental            # staged ChromeOS blob, opt-in at first boot
+    status: experimental
+  terminal:
+    packages_profile: minimal
+    display_manager: none
+    session: cage-foot               # tarkin-console.service
+    gpu_required: false
+    status: adapted-untested
+
+firstboot:
+  wait_for_network_seconds: 180
+  max_attempts: 5
+  reboot_after: true                 # reboot once the desktop is installed
+  failure_behaviour: mark-failed-and-report   # never silently claim success
+
+fallbacks:
+  gpu_fail: software_rendering       # DE must still start without acceleration
+  desktop_fail: terminal             # firstboot falls back to the console session
+  network_fail: manual-wifi          # print: sudo tarkin-wifi "Network"

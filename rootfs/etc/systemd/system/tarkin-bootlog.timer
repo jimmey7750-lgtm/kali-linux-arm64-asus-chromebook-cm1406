@@ -1,0 +1,11 @@
+[Unit]
+Description=Kali Tarkin boot log timer
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1day
+AccuracySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

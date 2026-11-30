@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# mock futility: vbutil_kernel --verify/--repack (set MOCK_FUTILITY_FAIL=1 to fail)
+set -u
+if [[ "${1:-}" == "vbutil_kernel" ]]; then
+  shift
+  case "${1:-}" in
+    --verify)
+      f="${2:-}"
+      if [[ "${MOCK_FUTILITY_FAIL:-0}" == 1 ]]; then echo "Signature is INVALID." >&2; exit 1; fi
+      [[ -s "$f" ]] || { echo "missing blob" >&2; exit 1; }
+      echo "Signature is valid."
+      echo "Kernel version: 0"
+      exit 0 ;;
+    --repack)
+      out="${2:-}"; shift 2 || true
+      if [[ "${MOCK_FUTILITY_FAIL:-0}" == 1 ]]; then echo "repack failed" >&2; exit 1; fi
+      # consume remaining args; write a fake signed kernel (1 KiB)
+      printf 'SIGNED-KERNEL-BLOB' > "$out"
+      dd if=/dev/zero bs=1 count=1006 >> "$out" 2>/dev/null
+      exit 0 ;;
+    *) echo "mock futility: unknown $1" >&2; exit 1 ;;
+  esac
+fi
+echo "mock futility: $*" >&2
+exit 1

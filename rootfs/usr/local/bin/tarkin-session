@@ -1,0 +1,44 @@
+#!/bin/bash
+# tarkin-session — session launcher for the Kali Tarkin stick.
+#   tarkin-session            start the configured session (graphical if installed)
+#   tarkin-session xfce       start XFCE
+#   tarkin-session hyprland   start Hyprland (experimental, needs GPU setup)
+#   tarkin-session terminal   plain terminal session
+set -u
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+
+WM="${1:-}"
+if [[ -z "$WM" && -f /etc/tarkin/console.env ]]; then
+  # shellcheck disable=SC1091
+  . /etc/tarkin/console.env
+  WM="${TARKIN_SESSION:-auto}"
+fi
+
+start_xfce() {
+  if [[ -x /usr/bin/startxfce4 ]]; then exec startxfce4; fi
+  if [[ -x /usr/bin/startx ]]; then exec startx; fi
+  echo "XFCE not installed (sudo kali-tarkin-desktop xfce)" >&2; exit 1
+}
+start_hyprland() {
+  if command -v Hyprland >/dev/null 2>&1; then
+    # sanity: GPU or software (Hyprland can run on wlroots software path)
+    exec Hyprland
+  fi
+  echo "Hyprland not installed (sudo kali-tarkin-desktop hyprland)" >&2; exit 1
+}
+
+case "$WM" in
+  xfce)     start_xfce ;;
+  hyprland) start_hyprland ;;
+  terminal|console) exec bash -l ;;
+  auto|"")
+    if systemctl -q is-enabled lightdm.service 2>/dev/null; then
+      exec systemctl start lightdm.service 2>/dev/null || start_xfce
+    elif command -v Hyprland >/dev/null 2>&1; then
+      start_hyprland
+    else
+      start_xfce
+    fi ;;
+  *) echo "unknown session: $WM (xfce|hyprland|terminal)" >&2; exit 1 ;;
+esac

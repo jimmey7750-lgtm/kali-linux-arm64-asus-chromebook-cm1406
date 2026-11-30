@@ -1,261 +1,233 @@
-Kali Linux ARM64 on the ASUS Chromebook CM1406
+# Kali Tarkin — Kali Linux ARM64 for the ASUS Chromebook CM1406
 
-Scripts and procedures to run Kali Linux ARM64 from a USB drive on the ASUS Chromebook CM1406, with a locked and reversible path to the internal drive.
+> **Kali Linux ARM64 sur l'ASUS Chromebook CM1406, démarré depuis une clé USB ou un SSD externe,
+> en gardant ChromeOS intact sur le stockage interne.**
 
-| | |
+*Kali Linux ARM64 on the ASUS Chromebook CM1406, booted from a USB stick or an external
+SSD, while ChromeOS stays intact on the internal storage.*
+
+---
+
+## English
+
+### What this is
+
+**Kali Tarkin** installs a genuine **Kali Linux ARM64** root filesystem onto a USB stick or an
+external USB SSD, and boots it on the **ASUS Chromebook CM1406** using the *exact* ChromeOS
+external-boot mechanism already proven by the reference project
+[boot-arch-linux-on-CM1406-asus-without-using-ssh](https://github.com/codebutnotnerd/boot-arch-linux-on-CM1406-asus-without-using-ssh)
+(MIT, v1.60). We reuse its boot, kernel-signing, storage and hardware-detection code unchanged
+in spirit; we only replace **Arch Linux ARM** with a **real Kali Linux ARM64** userland built
+with `debootstrap` (or a verified Kali ARM64 rootfs tarball) and `apt`.
+
+Two rules are non-negotiable (and enforced in code):
+
+1. **Nothing is ever written to the internal eMMC.** The installer refuses the ChromeOS disk,
+   `rootdev`, any non-USB disk, and any disk that hosts a ChromeOS system folder.
+2. **ChromeOS stays bootable.** Unplug the stick → ChromeOS boots. Plug it in → press `Ctrl+U`
+   at the dev-mode screen → Kali boots from the signed ChromeOS kernel on `/dev/sdX1`.
+
+The running kernel is the **ChromeOS kernel**, re-signed with the ChromeOS developer keys via
+`futility vbutil_kernel --repack`. It is never replaced by a generic Kali kernel, and `apt`
+upgrades never install or replace it.
+
+### Supported hardware
+
+- Board: `google,tarkin` (`skywalker`/`tarkin`, MediaTek MT8189, ARM Mali-G57 MC2)
+- Boot: ChromeOS Developer Mode + `Ctrl+U` external boot
+- Storage: USB stick (≥ 32 GB recommended) or external USB SSD (SATA/NVMe-over-USB)
+- Network: MediaTek MT7925 Wi-Fi (firmware fetched when missing), Bluetooth
+- Display: internal panel via DRM/KMS; GPU desktop uses the ChromeOS `libmali` (experimental)
+
+### Install in two commands
+
+Do this from the Chromebook itself — no SSH required.
+
+1. In ChromeOS, download this repository as a zip into **Downloads**, then open the
+   ChromeOS terminal (`Ctrl+Alt+T`, type `shell`) and unpack it:
+
+   ```sh
+   cd /var/tmp
+   bsdtar -xf ~/MyFiles/Downloads/kali-tarkin-*.zip
+   ```
+
+2. Plug in your USB stick or external SSD, switch to **VT2** (`Ctrl+Alt+Refresh`), log in as
+   `chronos`, and run:
+
+   ```sh
+   cd /var/tmp/kali-tarkin
+   sudo bash scripts/preflight-cm1406.sh     # command 1: verify, never writes
+   sudo bash install.sh                       # command 2: build the stick
+   ```
+
+   `sudo` only works in VT2. The installer downloads the Kali ARM64 rootfs, shows the stick,
+   makes you **type its device name** to confirm the erase, asks for the user password, then
+   writes and verifies the signed kernel. If it is interrupted (power, reboot, network),
+   run the same command again — it offers to resume where it stopped.
+
+3. Power the Chromebook off with the stick plugged in, power on, and at the "OS verification
+   is OFF" screen press **`Ctrl+U`** (or pick "Boot from external disk"). A terminal appears;
+   the first boot finishes the setup automatically (network + GPU/audio when selected).
+
+Options: `--dry-run`, `--fresh`, `--resume`, `--minimal`, `--desktop`, `--no-desktop`,
+`--keymap <layout>`, `--wifi-ssid <name>`, `--rootfs <file|url>`. See `install.sh --help`.
+
+### Day-2 quick reference
+
+| Task | Command |
 |---|---|
-| Board | `google,tarkin` |
-| SoC | MediaTek MT8189 (Kompanio 540) |
-| GPU | Mali-G57 MC2 |
-| Wi-Fi | MediaTek MT7925 |
-| Storage | eMMC (`mmcblk0`) |
-| Target | Kali `kali-rolling` arm64, XFCE |
+| First-time settings | log in as `kali`; first boot finishes setup automatically |
+| Choose a desktop | `sudo kali-tarkin-desktop xfce\|hyprland\|terminal` |
+| Wi-Fi | `sudo tarkin-wifi "Network Name"` |
+| Update Kali | `sudo update-kali` (kernel held; boot layer untouched) |
+| Hardware diagnostic | `tarkin-diag` or `bash scripts/diagnostic.sh` |
+| Repair the stick (from ChromeOS) | `sudo bash scripts/repair-boot.sh`, `sudo bash scripts/repair-rootfs.sh /dev/sdX` |
+| Health check (from ChromeOS) | `sudo bash scripts/check-usb.sh` |
+| Back to ChromeOS-only | `sudo bash uninstall.sh --disable-boot` (+ `--wipe-kali-part /dev/sdX` to erase) |
+| Uninstall | nothing on internal storage was ever changed; erase the stick if desired |
 
-## Warning
+### Known limitations
 
-This project modifies the boot process and requires Developer Mode, which erases all local ChromeOS data. Nothing destructive runs by default, but you use these scripts at your own risk. Back up your data and read [`docs/RECOVERY.md`](docs/RECOVERY.md) first.
+- GPU-accelerated Wayland (Hyprland + ChromeOS `libmali`) is **experimental**; the
+  software-rendered desktop/terminal is the supported path. See [docs/GPU.md](docs/GPU.md).
+- Headphone jack, microphones and suspend/resume are **experimental** — untested on hardware.
+- Status vocabulary used everywhere: `verified` / `works-on-reference` / `adapted-untested` /
+  `experimental` / `non-functional` (see [docs/HARDWARE.md](docs/HARDWARE.md)).
+- The project must be installed **on the Chromebook itself**: it repacks the device's own
+  ChromeOS kernel and cannot be built on a generic PC.
 
-## Status
+### Version history
 
-The scripts are tested in an x86_64 sandbox: detection, preflight, configuration and refusal of destructive operations. Everything that needs the real hardware is marked `PARTIAL` or `BLOCKED` until verified on a CM1406. Treat the USB install as an experiment.
+See [CHANGELOG.md](CHANGELOG.md). Current release: **v1.0.0** (boot architecture pinned to
+the reference v1.60, commit `f2dbc48`).
 
-Internal installation is considered probable but not demonstrated. The firmware is never flashed. There is no mainline device tree for `tarkin`, so an alternative bootloader is not possible. See [`docs/FEASIBILITY.md`](docs/FEASIBILITY.md).
+### Project layout
 
-## Safety
-
-- `audit` mode writes nothing.
-- Dangerous operations print their plan first (dry run) and only act with `--execute`.
-- Writing to a USB drive requires a typed confirmation.
-- `usb` mode refuses the internal eMMC.
-- `internal` mode refuses to run until nine conditions are met (`scripts/verify.sh check-internal-gate`).
-
-## Requirements
-
-- CM1406 not managed by a school or company.
-- Developer Mode enabled.
-- Linux (Crostini) on ChromeOS, with about 20 GB of disk and 10 to 12 GB free for the build.
-- Access to the VT2 console.
-- A USB drive of 16 GB or more (it will be erased).
-- A second USB drive of 8 GB or more for the ChromeOS recovery image.
-- A working Wi-Fi connection.
-
-## Installation
-
-Flow: back up, enable Developer Mode, set up Linux, audit, build the rootfs, prepare the USB drive in VT2, boot.
-
-### 0. Back up
-
-Enabling Developer Mode wipes local data. On another computer, create a recovery USB with the Chromebook Recovery Utility (model ASUS Chromebook CM14, CM1406). Charge the device to at least 50%.
-
-### 1. Enable Developer Mode
-
-1. Turn the device off, then hold Esc + Refresh + Power.
-2. Press Ctrl + D, then Enter. The device erases local data and reboots.
-3. At each boot, press Ctrl + D on the "OS verification is OFF" screen, or wait about 30 seconds.
-4. Complete the ChromeOS setup.
-
-### 2. Set up Linux and get the project
-
-Enable Linux in Settings, About ChromeOS, Developers, with at least 20 GB. In the Terminal app:
-
-```bash
-sudo apt update
-sudo apt install -y git
-git clone https://github.com/jimmey7750-lgtm/kali-linux-arm64-asus-chromebook-cm1406.git
-cd kali-linux-arm64-asus-chromebook-cm1406
+```
+kali-tarkin/
+├── install.sh                 entry point (delegates to install/go.sh)
+├── install/                  go.sh, install-usb.sh, rootfs.sh, kernel.sh,
+│                             storage.sh, configure-kali.sh, finalize.sh
+├── scripts/                  preflight-cm1406.sh, identify-device.sh,
+│                             detect-storage.sh, detect-hardware.sh, verify-kernel.sh,
+│                             verify-rootfs.sh, configure-boot.sh, check-usb.sh,
+│                             repair-boot.sh, repair-rootfs.sh, diagnostic.sh,
+│                             update-kali.sh, lib/{chromeos,storage,boot,hardware,security,logging}.sh
+├── config/                   *.yaml (CM1406 profile, hardware, storage, packages, desktop)
+├── rootfs/                   systemd units + tarkin-* runtime tools copied onto the stick
+├── hardware/                 wifi/audio/gpu/display/keyboard/touchpad adapters
+├── desktop/                  xfce/ , hyprland/ , terminal/ installers + config
+├── docs/                     INSTALL, BOOT, HARDWARE, GPU, WIFI, AUDIO, RECOVERY,
+│                             TROUBLESHOOTING, SECURITY, DEVELOPMENT
+└── tests/                    bats tests (preflight/boot/storage/rootfs/hardware) + mocks
 ```
 
-### 3. Audit
+### Documentation
 
-```bash
-bash install.sh audit
-```
+- [`docs/INSTALL.md`](docs/INSTALL.md) — full install walkthrough
+- [`docs/BOOT.md`](docs/BOOT.md) — how the ChromeOS external-boot mechanism works
+- [`docs/HARDWARE.md`](docs/HARDWARE.md) — CM1406 hardware support matrix
+- [`docs/GPU.md`](docs/GPU.md) — Mali-G57 / libmali / Wayland status (experimental)
+- [`docs/WIFI.md`](docs/WIFI.md), [`docs/AUDIO.md`](docs/AUDIO.md)
+- [`docs/RECOVERY.md`](docs/RECOVERY.md), [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)
 
-This identifies the environment, board, partitions and kernel, then runs the preflight checks. Only reports in `output/` are written. Some data can only be collected from VT2, and the script prints the commands to run there.
+---
 
-### 4. Collect data in VT2
+## Français
 
-1. Press Ctrl + Alt + Refresh (or Ctrl + Alt + F2) to open VT2 and log in as `chronos`.
-2. Run the command block printed by `hardware-report.sh`.
-3. Once the board is confirmed as `google,tarkin`, record it:
+### Ce qu'est ce projet
 
-```bash
-bash scripts/verify.sh attest board
-```
+**Kali Tarkin** installe un véritable **système racine Kali Linux ARM64** sur une clé USB ou un
+SSD USB externe, et le démarre sur l'**ASUS Chromebook CM1406** en utilisant le mécanisme de
+démarrage externe ChromeOS déjà éprouvé par le projet de référence
+[boot-arch-linux-on-CM1406-asus-without-using-ssh](https://github.com/codebutnotnerd/boot-arch-linux-on-CM1406-asus-without-using-ssh)
+(MIT, v1.60). Nous réutilisons son code de démarrage, de signature du noyau, de stockage et de
+détection matérielle ; nous remplaçons uniquement **Arch Linux ARM** par un véritable environnement
+Kali ARM64 construit avec `debootstrap` (ou une archive racine Kali ARM64 vérifiée) et `apt`.
 
-4. Return to ChromeOS with Ctrl + Alt + F1.
+Deux règles sont non négociables (et appliquées dans le code) :
 
-VT2 has no `git` or `python3`, so the project is built in Crostini and copied over.
+1. **Rien n'est jamais écrit dans l'eMMC interne.** L'installateur refuse le disque ChromeOS,
+   `rootdev`, tout disque non-USB et tout disque hébergeant un dossier système ChromeOS.
+2. **ChromeOS reste démarrable.** Débranchez la clé → ChromeOS démarre. Branchez-la → appuyez
+   sur `Ctrl+U` à l'écran dev-mode → Kali démarre depuis le noyau ChromeOS signé sur `/dev/sdX1`.
 
-### 5. Build the rootfs (in Linux)
+Le noyau utilisé est le **noyau ChromeOS**, re-signé avec les clés développeur ChromeOS via
+`futility vbutil_kernel --repack`. Il n'est jamais remplacé par un noyau Kali générique, et les
+mises à jour `apt` ne l'installent ni ne le remplacent.
 
-```bash
-sudo apt install -y debootstrap curl gpg
-sudo bash install.sh preparation
-```
+### Matériel pris en charge
 
-This builds a `kali-rolling` arm64 rootfs in `build/rootfs/` with APT, locale, timezone, AZERTY keyboard, a `kali` user with `sudo`, NetworkManager and XFCE. The `root` account is locked. To change language, timezone, keyboard or user name, edit `config/device.conf` before this step.
+- Carte : `google,tarkin` (`skywalker`/`tarkin`, MediaTek MT8189, ARM Mali-G57 MC2)
+- Démarrage : ChromeOS en mode développeur + démarrage externe `Ctrl+U`
+- Stockage : clé USB (≥ 32 Go recommandé) ou SSD USB externe (SATA/NVMe-sur-USB)
+- Réseau : Wi-Fi MediaTek MT7925 (firmware récupéré si absent), Bluetooth
+- Affichage : écran interne via DRM/KMS ; bureau GPU via `libmali` ChromeOS (expérimental)
 
-Share the Downloads folder with Linux (Files app, right-click Downloads, Share with Linux), then export the rootfs:
+### Installation en deux commandes
 
-```bash
-sudo tar -cJf /mnt/chromeos/MyFiles/Downloads/kali-rootfs-cm1406.tar.xz -C build rootfs
-```
+À faire depuis le Chromebook — aucun SSH nécessaire.
 
-Also download the project as a ZIP from GitHub (Code, Download ZIP) into Downloads.
+1. Sous ChromeOS, téléchargez ce dépôt au format zip dans **Téléchargements**, ouvrez le terminal
+   ChromeOS (`Ctrl+Alt+T`, tapez `shell`) et décompressez :
 
-### 6. Prepare the USB drive (in VT2)
+   ```sh
+   cd /var/tmp
+   bsdtar -xf ~/MyFiles/Downloads/kali-tarkin-*.zip
+   ```
 
-Plug in the USB drive, open VT2 and run:
+2. Branchez votre clé USB ou SSD externe, passez en **VT2** (`Ctrl+Alt+Refresh`), connectez-vous
+   en `chronos`, puis lancez :
 
-```bash
-sudo -i
-cd /var/tmp
-unzip /home/chronos/user/MyFiles/Downloads/kali-linux-arm64-asus-chromebook-cm1406-main.zip
-cd kali-linux-arm64-asus-chromebook-cm1406-main
+   ```sh
+   cd /var/tmp/kali-tarkin
+   sudo bash scripts/preflight-cm1406.sh     # commande 1 : vérifie, n'écrit rien
+   sudo bash install.sh                       # commande 2 : construit la clé
+   ```
 
-bash scripts/configure-boot.sh --usb
-bash scripts/configure-boot.sh --usb --execute
+   `sudo` ne fonctionne qu'en VT2. L'installateur télécharge le rootfs Kali ARM64, affiche la clé,
+   vous demande de **saisir son nom de périphérique** pour confirmer l'effacement, demande le mot
+   de passe, puis écrit et vérifie le noyau signé. S'il est interrompu (coupure, redémarrage,
+   réseau), relancez la même commande — elle propose de reprendre là où elle s'est arrêtée.
 
-mkdir -p build/rootfs
-tar -xJf /home/chronos/user/MyFiles/Downloads/kali-rootfs-cm1406.tar.xz -C build/rootfs --strip-components=1
-```
+3. Éteignez le Chromebook clé connectée, rallumez, et à l'écran « OS verification is OFF »
+   appuyez sur **`Ctrl+U`** (ou choisissez « Boot from external disk »). Un terminal apparaît ;
+   le premier démarrage termine la configuration automatiquement (réseau + GPU/audio si choisis).
 
-Identify the USB drive. It must not be `mmcblk0`:
+Options : `--dry-run`, `--fresh`, `--resume`, `--minimal`, `--desktop`, `--no-desktop`,
+`--keymap <disposition>`, `--wifi-ssid <nom>`, `--rootfs <fichier|url>`. Voir `install.sh --help`.
 
-```bash
-lsblk -o NAME,SIZE,MODEL,TRAN
-```
+### Référence rapide (jour J +)
 
-### 7. Write Kali to the USB drive
-
-Without `--execute`, the script only prints the plan.
-
-```bash
-bash install.sh usb --target /dev/sdX
-bash install.sh usb --target /dev/sdX --execute
-```
-
-Replace `/dev/sdX` with your device. The drive is erased. Copying takes 5 to 20 minutes.
-
-### 8. Boot Kali
-
-1. Leave the USB drive plugged in and reboot.
-2. On the "OS verification is OFF" screen, press Ctrl + U (not Ctrl + D).
-3. Log in as `kali` with the password you chose.
-
-Check the hardware:
-
-```bash
-ip a
-nmcli device wifi connect "SSID" password "PASSWORD"
-ls /dev/dri /dev/mali0
-cat /proc/asound/cards
-```
-
-If everything works, create the marker required by internal mode:
-
-```bash
-echo 'kali-cm1406 usb boot test' | sudo tee /.kali-cm1406-usb-boot
-```
-
-Then, from ChromeOS VT2 in the project folder:
-
-```bash
-bash scripts/verify.sh attest usb-test
-```
-
-Kali updates with `sudo apt update && sudo apt full-upgrade`.
-
-### 9. Internal installation (locked, optional)
-
-Blocked until all of these are met: board identity, partition map, boot chain understood, internal boot demonstrated, USB test passed, verified backups, recovery USB ready, documented recovery plan, and your explicit authorization.
-
-```bash
-sudo bash scripts/verify.sh check-internal-gate
-sudo bash install.sh internal
-sudo bash scripts/install-internal.sh
-sudo bash scripts/install-internal.sh --execute
-```
-
-Follow [`docs/BOOT.md`](docs/BOOT.md) and [`docs/INSTALL.md`](docs/INSTALL.md), including the `tries=1` boot test, before running `--execute`.
-
-## Modes of `install.sh`
-
-| Mode | Effect |
+| Tâche | Commande |
 |---|---|
-| `audit` (default) | Read-only checks and reports |
-| `preparation` | Builds the rootfs in `build/`, touches no partition |
-| `usb` | Erases the chosen USB drive and installs Kali; never touches the eMMC |
-| `internal` | Locked until the nine conditions are met |
+| Premier paramétrage | connectez-vous en `kali` ; le premier démarrage termine tout seul |
+| Choisir un bureau | `sudo kali-tarkin-desktop xfce\|hyprland\|terminal` |
+| Wi-Fi | `sudo tarkin-wifi "NomDuRéseau"` |
+| Mettre à jour Kali | `sudo update-kali` (noyau verrouillé ; couche démarrage intacte) |
+| Diagnostic matériel | `tarkin-diag` ou `bash scripts/diagnostic.sh` |
+| Réparer la clé (depuis ChromeOS) | `sudo bash scripts/repair-boot.sh`, `sudo bash scripts/repair-rootfs.sh /dev/sdX` |
+| État de la clé (depuis ChromeOS) | `sudo bash scripts/check-usb.sh` |
+| Retour à ChromeOS seul | `sudo bash uninstall.sh --disable-boot` (+ `--wipe-kali-part /dev/sdX` pour effacer) |
+| Désinstallation | rien sur le stockage interne n'a été modifié ; effacez la clé si besoin |
 
-`sudo bash uninstall.sh --disable-boot [--wipe-kali-part DEV]` returns to ChromeOS.
+### Limitations connues
 
-## Going back to ChromeOS
+- Le bureau GPU (Hyprland + `libmali` ChromeOS) est **expérimental** ; le chemin supporté
+  est le bureau/terminal en rendu logiciel ([docs/GPU.md](docs/GPU.md)).
+- Prise casque, micros et veille/réveil : **expérimentaux**, non testés sur le matériel.
+- Vocabulaire de statut : `verified` / `works-on-reference` / `adapted-untested` /
+  `experimental` / `non-functional` ([docs/HARDWARE.md](docs/HARDWARE.md)).
+- L'installation se fait **sur le Chromebook lui-même** (elle re-signe le noyau ChromeOS de
+  la machine) : impossible depuis un PC générique.
 
-- Unplug the USB drive and reboot, or press Ctrl + D at the Developer Mode screen.
-- `sudo bash uninstall.sh --disable-boot` sets the priority of an internal `KERN-KALI` partition to 0 if one exists, and sets `dev_boot_signed_only=1`, which also blocks booting from USB.
-- If the Kali kernel does not boot, the firmware falls back to the ChromeOS kernel after one try.
-- If ChromeOS is broken, boot the recovery USB (Esc + Refresh + Power). This re-images the whole disk, but the firmware stays intact.
+### Historique des versions
 
-See [`docs/RECOVERY.md`](docs/RECOVERY.md).
+Voir [CHANGELOG.md](CHANGELOG.md). Version actuelle : **v1.0.0** (architecture de démarrage
+épinglée à la référence v1.60, commit `f2dbc48`).
 
-## Known limitations
+### Licence et provenance
 
-- The kernel is the ChromeOS one, repacked.
-- No suspend and no hardware video decoding.
-- Software rendering only; accelerated GPU is planned.
-- Wi-Fi monitor mode and packet injection on the MT7925 are unverified.
-
-## Troubleshooting
-
-- USB drive does not boot: press Ctrl + U, and check that the kernel was written with `configure-boot.sh --usb --execute`.
-- Blank screen after boot: return to ChromeOS and read `sudo tail -n 80 /sys/fs/pstore/console-ramoops-0` after a warm reset.
-- No Wi-Fi: check that `/lib/firmware/mediatek/mt7925/` exists.
-- `install.sh usb` refuses the target: expected for `mmcblk0`. Use the USB device shown by `lsblk`.
-- Not enough space during build: increase the Linux disk size in Settings.
-
-## Layout
-
-```
-install.sh        entry point: audit | preparation | usb | internal
-uninstall.sh      return to ChromeOS
-config/           device.conf
-scripts/          audit, boot and recovery scripts
-tests/            test suites and runner
-docs/             technical documentation (in French)
-logs/ build/ output/ .state/   generated, git-ignored
-```
-
-## Documentation
-
-| File | Contents |
-|---|---|
-| [`docs/FEASIBILITY.md`](docs/FEASIBILITY.md) | Feasibility per route |
-| [`docs/HARDWARE.md`](docs/HARDWARE.md) | Hardware identity |
-| [`docs/BOOT.md`](docs/BOOT.md) | Boot chain and repacked kernel |
-| [`docs/INSTALL.md`](docs/INSTALL.md) | Phase-by-phase procedure |
-| [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) | What works and what does not |
-| [`docs/RECOVERY.md`](docs/RECOVERY.md) | Recovery procedures |
-| [`docs/REPO-ANALYSIS.md`](docs/REPO-ANALYSIS.md) | Analysis of the reference repository |
-
-## Tests
-
-```bash
-bash tests/run-tests.sh
-```
-
-The suites cover environment detection, preflight, configuration, refusal of destructive operations and regressions. Last run in an x86_64 sandbox: 5 PASS, 0 FAIL.
-
-## Contributing
-
-Open an issue with the reports from `output/` (remove personal data) and the output of `crossystem hwid` and `lsblk` from VT2. Run `bash tests/run-tests.sh` before opening a pull request.
-
-## Credits
-
-The boot method (devkeys repack, flags set to 0, Ctrl + U, audio UCM, touchpad quirks) comes from:
-
-- [codebutnotnerd/boot-arch-linux-on-CM1406-asus-without-using-ssh](https://github.com/codebutnotnerd/boot-arch-linux-on-CM1406-asus-without-using-ssh) (MIT)
-- [zoan37/lenovo-slim3-chromebook-omarchy](https://github.com/zoan37/lenovo-slim3-chromebook-omarchy)
-
-Kali Linux is a trademark of OffSec. This project is not affiliated with OffSec, ASUS or Google.
+MIT. Le mécanisme de démarrage est adapté du projet de référence ci-dessus (v1.60,
+commit `f2dbc48fd962ce05dd353cef05f3e1dcdf581af1`). Voir [`LICENSE`](LICENSE) pour les
+mentions de copyright et la liste des fichiers adaptés.

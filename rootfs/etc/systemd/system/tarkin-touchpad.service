@@ -1,0 +1,17 @@
+[Unit]
+# Touchpad service (ADAPTED FROM the reference tarkin-touchpad: binds the touchpad
+# for the console session and applies sensible defaults).
+Description=Kali Tarkin touchpad setup
+After=seatd.service
+Wants=seatd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=kali
+SupplementaryGroups=input video
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+ExecStart=/usr/local/libexec/tarkin/touchpad-bind
+
+[Install]
+WantedBy=multi-user.target

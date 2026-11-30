@@ -1,0 +1,42 @@
+#!/bin/bash
+# tarkin-display — brightness and display helpers for the CM1406 panel.
+set -u
+BL=/sys/class/backlight
+
+case "${1:-status}" in
+  status)
+    for b in "$BL"/*; do
+      [[ -e "$b" ]] || continue
+      cur="$(cat "$b/brightness" 2>/dev/null || echo '?')"
+      max="$(cat "$b/max_brightness" 2>/dev/null || echo '?')"
+      echo "$(basename "$b"): $cur/$max"
+    done
+    ;;
+  up|+)
+    for b in "$BL"/*; do
+      [[ -e "$b/brightness" ]] || continue
+      cur="$(cat "$b/brightness")"; max="$(cat "$b/max_brightness")"
+      step=$(( max / 20 )); (( step < 1 )) && step=1
+      nxt=$(( cur + step )); (( nxt > max )) && nxt=$max
+      echo "$nxt" > "$b/brightness" && echo "brightness: $nxt/$max"
+    done
+    ;;
+  down|-)
+    for b in "$BL"/*; do
+      [[ -e "$b/brightness" ]] || continue
+      cur="$(cat "$b/brightness")"; max="$(cat "$b/max_brightness")"
+      step=$(( max / 20 )); (( step < 1 )) && step=1
+      nxt=$(( cur - step )); (( nxt < 1 )) && nxt=1
+      echo "$nxt" > "$b/brightness" && echo "brightness: $nxt/$max"
+    done
+    ;;
+  set)
+    val="${2:?usage: tarkin-display set 0-100}"
+    for b in "$BL"/*; do
+      [[ -e "$b/max_brightness" ]] || continue
+      max="$(cat "$b/max_brightness")"
+      echo $(( max * val / 100 )) > "$b/brightness" && echo "brightness set to ${val}%"
+    done
+    ;;
+  *) echo "usage: tarkin-display [status|up|down|set 0-100]" >&2; exit 1 ;;
+esac

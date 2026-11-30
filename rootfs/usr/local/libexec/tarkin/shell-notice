@@ -1,0 +1,25 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/shell-notice — printed in interactive shells on the
+# Kali Tarkin stick (ADAPTED FROM the reference shell-notice).
+set -u
+[[ -t 1 ]] || exit 0
+[[ -f /etc/tarkin/version ]] || exit 0
+
+VER="$(cat /etc/tarkin/version 2>/dev/null || echo '?')"
+FB="/var/lib/kali-tarkin"
+NOTICE="Kali Tarkin v$VER — Kali Linux ARM64 on the ASUS CM1406 (ChromeOS intact)."
+
+if [[ -f "$FB/firstboot.pending" ]]; then
+  NOTICE+=$'\n\033[33m First boot is still setting things up (see: journalctl -fu tarkin-firstboot).\033[0m'
+elif [[ -f "$FB/firstboot.failed" ]]; then
+  NOTICE+=$'\n\033[31m First boot FAILED: '"$(head -c 200 "$FB/firstboot.reason" 2>/dev/null)"$'\033[0m'
+fi
+
+# One-line hardware status
+if command -v tarkin-gpu-check >/dev/null 2>&1; then
+  GPU="$(tarkin-gpu-check --quiet 2>/dev/null || true)"
+  [[ -n "$GPU" ]] && NOTICE+=$'\n'"GPU: $GPU"
+fi
+
+printf '%s\n' "$NOTICE"
+exit 0

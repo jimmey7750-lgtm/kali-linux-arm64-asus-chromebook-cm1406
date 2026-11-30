@@ -1,0 +1,14 @@
+[Unit]
+# Smoothing/touchpad-related user tweaks (ADAPTED FROM the reference tarkin-smooth).
+Description=Kali Tarkin smooth input tweaks
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=kali
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+ExecStart=/usr/local/libexec/tarkin/smooth
+
+[Install]
+WantedBy=graphical-session.target

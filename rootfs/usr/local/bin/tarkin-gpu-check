@@ -1,0 +1,44 @@
+#!/bin/bash
+# tarkin-gpu-check — verify GPU acceleration on the CM1406 (Mali-G57, EXPERIMENTAL).
+# Never claims the GPU works: it only reports what it can actually verify.
+#   tarkin-gpu-check          full report
+#   tarkin-gpu-check --quiet  one line (for shell notices)
+set -u
+QUIET=0; [[ "${1:-}" == "--quiet" ]] && QUIET=1
+
+say() { (( QUIET )) || echo "$*"; }
+
+# 1. DRM device present?
+DRM="$(ls -d /sys/class/drm/card* 2>/dev/null | head -n1)"
+if [[ -z "$DRM" ]]; then
+  (( QUIET )) && echo "GPU: no DRM device" || echo "[FAIL] no DRM device (no KMS)"
+  exit 1
+fi
+say "[OK] DRM device: $(basename "$DRM")"
+
+# 2. Kernel driver bound?
+DRV="$(cat "$DRM/device/uevent" 2>/dev/null | awk -F= '/DRIVER=/{print $2}')"
+say "     kernel driver: ${DRV:-unknown}"
+
+# 3. EGL: try a real query if tools exist
+EGL_OK=0
+if command -v es2_info >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+  if es2_info 2>/dev/null | grep -qi 'mali\|EGL_VENDOR'; then EGL_OK=1; fi
+elif compgen -G '/usr/lib/aarch64-linux-gnu/libmali*.so*' > /dev/null 2>&1 \
+   || compgen -G '/usr/lib/libmali*.so*' > /dev/null 2>&1; then
+  say "     libmali present (userspace blob staged/installed)"
+fi
+
+# 4. glxinfo/vulkan as extra evidence
+if command -v vulkaninfo >/dev/null 2>&1; then
+  vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|apiVersion' | sed 's/^/     /'
+fi
+
+if (( EGL_OK )); then
+  (( QUIET )) && echo "GPU: acceleration detected (EXPERIMENTAL)" || echo "[OK] EGL acceleration detected — GPU path usable (still EXPERIMENTAL)"
+  exit 0
+fi
+(( QUIET )) && echo "GPU: no acceleration verified (software rendering)" \
+  || { echo "[WARN] GPU acceleration NOT verified. The desktop runs on software rendering."; \
+       echo "       Mali-G57 acceleration under Kali is EXPERIMENTAL (see docs/GPU.md)."; }
+exit 0

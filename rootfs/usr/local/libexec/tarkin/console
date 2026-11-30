@@ -1,0 +1,42 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/console — terminal console session (cage + foot).
+# ADAPTED FROM the reference tarkin console: user alarm -> kali; uses the foot
+# terminal that ships with Kali (Debian) instead of an Arch package.
+set -u
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=tarkin
+
+# Fall back to a plain getty-style shell when cage/foot are missing (minimal profile).
+if ! command -v cage >/dev/null 2>&1 || ! command -v foot >/dev/null 2>&1; then
+  exec /bin/bash -l
+fi
+
+# seatd must be reachable
+for _ in $(seq 1 30); do
+  [[ -S "$XDG_RUNTIME_DIR/seatd.sock" ]] && break
+  sleep 0.5
+done
+
+# Foot config with Kali-ish dark styling
+mkdir -p "$XDG_CONFIG_HOME/foot" 2>/dev/null || true
+if [[ -w "${XDG_CONFIG_HOME:-$HOME/.config}/foot" || -d "${XDG_CONFIG_HOME:-$HOME/.config}/foot" ]]; then
+  cat > "${XDG_CONFIG_HOME:-$HOME/.config}/foot/foot.ini" <<'EOF'
+[main]
+term=xterm-256color
+font=monospace:size=11
+pad=8x8
+
+[colors]
+background=1e1e1e
+foreground=ebebeb
+regular0=1e1e1e
+regular7=ebebeb
+regular4=57abff
+selection-background=2a2a2a
+selection-foreground=ebebeb
+EOF
+fi
+
+exec cage -- foot

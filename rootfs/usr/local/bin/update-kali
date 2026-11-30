@@ -1,0 +1,30 @@
+#!/bin/bash
+# update-kali — safe package update on the Kali Tarkin stick (self-contained copy;
+# the repository version lives in scripts/update-kali.sh).
+# The ChromeOS kernel is held and never touched; APT verification stays enabled.
+set -euo pipefail
+LOG=/var/log/kali-tarkin-update.log
+
+[[ "$EUID" -eq 0 ]] || { echo "Run as root: sudo update-kali" >&2; exit 1; }
+[[ -x /usr/bin/apt-get ]] || { echo "apt-get not found — not a Kali system?" >&2; exit 1; }
+
+if [[ ! -f /etc/apt/preferences.d/99-kali-tarkin-no-kernel ]]; then
+  cat >&2 <<'EOF'
+REFUSING: /etc/apt/preferences.d/99-kali-tarkin-no-kernel is missing.
+Without it apt could install a generic kernel and break the external boot.
+Restore it first:  sudo bash scripts/repair-rootfs.sh /dev/sdX   (from the repo)
+EOF
+  exit 1
+fi
+
+exec >> "$LOG" 2>&1
+echo "[i] update-kali $(date -u +%FT%TZ) args: $*"
+apt-get update -o Acquire::Retries=3
+if [[ "${1:-}" == "--check-only" ]]; then
+  apt-get -s dist-upgrade | tail -n 30
+  exit 0
+fi
+apt-get -y dist-upgrade
+apt-get -y autoremove --purge
+echo "[i] done. Kernel/boot layer untouched."
+echo "update-kali finished $(date -u +%FT%TZ) — see $LOG"

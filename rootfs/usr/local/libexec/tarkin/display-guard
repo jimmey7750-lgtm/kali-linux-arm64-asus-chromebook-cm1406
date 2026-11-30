@@ -1,0 +1,21 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/display-guard — succeeds ONLY when no display manager
+# should take over the seat. Used as ExecCondition of tarkin-console.service.
+# ADAPTED FROM the reference display-guard: LightDM (Kali desktop) replaces the
+# Arch display managers checked by the original.
+set -u
+
+# Desktop profile installed LightDM -> let it own the seat.
+if systemctl -q is-enabled lightdm.service 2>/dev/null; then
+  exit 1
+fi
+# An active graphical session already? Then do not start the console.
+if [[ -n "$(loginctl list-sessions --no-legend 2>/dev/null | awk '$3=="kali" && $4=="active"')" ]]; then
+  for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+    t="$(loginctl show-session "$s" -p Type --value 2>/dev/null || true)"
+    if [[ "$t" == "wayland" || "$t" == "x11" ]]; then
+      exit 1
+    fi
+  done
+fi
+exit 0

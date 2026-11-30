@@ -1,0 +1,30 @@
+# config/cm1406.yaml — the ONLY supported device profile.
+# ASUS Chromebook CM1406 / board google,tarkin (MediaTek MT8189, Mali-G57 MC2).
+
+board:
+  compatible: google,tarkin          # must appear in /proc/device-tree/compatible
+  model_contains: CM1406             # informational; compatible is the hard gate
+  arch: aarch64
+  soc: MediaTek MT8189
+  gpu: Mali-G57 MC2
+  ram_min_mib: 4096
+  ram_configs: [4096, 8192]
+  internal_storage: eMMC             # FORBIDDEN as an install target
+
+boot:
+  method: chromeos-external          # reference project's Ctrl+U external boot
+  kernel_type_guid: fe3a2a5d-4f32-41a7-b725-accc3285a309
+  kernel_partition: 1                # type=kernel, label KERN-A, priority 15
+  root_partition: 2                  # label KALI, ext4
+  root_label: KALI
+  max_kernel_bytes: 67108864        # 64 MiB
+  cmdline: "console= loglevel=7 init=/sbin/init root=PARTUUID=%U/PARTNROFF=1 rootwait rw noinitrd net.ifnames=0 lsm=capability,landlock,yama,bpf cpuidle.governor=teo irqchip.gicv3_pseudo_nmi=1"
+  usb_boot_flags: [dev_boot_external, dev_boot_usb]
+  signed_only_value: 0               # crossystem dev_boot_signed_only=0
+
+signing:
+  keyblock: /usr/share/vboot/devkeys/kernel.keyblock
+  privkey: /usr/share/vboot/devkeys/kernel_data_key.vbprivk
+  tool: futility vbutil_kernel --repack
+  flags: 0
+  # Keys are read from the device at install time and NEVER committed/transmitted.

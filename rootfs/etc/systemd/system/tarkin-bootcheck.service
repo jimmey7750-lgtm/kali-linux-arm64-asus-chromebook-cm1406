@@ -1,0 +1,13 @@
+[Unit]
+# Verifies at every boot that the root PARTUUID, kernel modules and firmware are
+# coherent (ADAPTED FROM the reference tarkin-bootcheck).
+Description=Kali Tarkin boot sanity check
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/tarkin/bootcheck
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

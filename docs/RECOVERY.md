@@ -1,52 +1,58 @@
-# RECOVERY.md — Récupération et préservation de l'appareil
+# RECOVERY.md — Recovery, repair and returning to ChromeOS
 
-Généré et maintenu par `scripts/recovery.sh plan` (copie horodatée dans output/).
-**Principe : le firmware n'est jamais modifié → l'appareil reste toujours récupérable
-par la procédure officielle ChromeOS.**
+## Nothing here touches the internal eMMC
 
-## Niveau 1 — Revenir à ChromeOS (rien à réparer)
+Every repair tool in this project operates on **external media only**. ChromeOS
+partitions are never modified. If ChromeOS itself is broken, use the standard ChromeOS
+recovery (USB recovery image from Google) — that is outside this project.
 
-Sans USB, ou `Ctrl+D` à l'écran dev-mode. Rendre ChromeOS à nouveau par défaut :
-`uninstall.sh --disable-boot` (priorité GPT à 0 pour la partition interne KERN-KALI si elle existe, `dev_boot_signed_only=1`).
+## Symptom → tool
 
-## Niveau 2 — Le kernel Kali ne démarre pas
+| Symptom | Tool |
+|---|---|
+| Ctrl+U does nothing / flags lost | `sudo bash scripts/repair-boot.sh` |
+| Stick kernel signature invalid | `sudo bash scripts/configure-boot.sh --cmdline normal /dev/sdX1` |
+| Kali boots to emergency shell / wrong root | `sudo bash scripts/repair-rootfs.sh /dev/sdX` |
+| General health check from ChromeOS | `sudo bash scripts/check-usb.sh /dev/sdX` |
+| Full diagnostic for a bug report | `bash scripts/diagnostic.sh > diag.txt` |
+| fstab PARTUUID mismatch | `repair-rootfs.sh` rewrites fstab from the real PARTUUID |
+| First boot failed | `journalctl -u tarkin-firstboot`, then `sudo kali-tarkin-desktop` |
 
-Écrit avec `-S 0 -T 1` : depthcharge consomme 1 tentative puis **retombe automatiquement
-sur le kernel ChromeOS** (mécanisme standard de vboot : bits tries/successful). Depuis
-ChromeOS VT2 : `cgpt show /dev/mmcblk0`, puis `cgpt add -i <slot_kali> -P 0`.
-Rétablissement byte-for-byte : `dd if=build/backups/kern-slot-…img of=<slot>`.
+## Recovering from a failed install (ChromeOS side)
 
-## Niveau 3 — Rootfs interne cassé, boot OK
+1. Boot ChromeOS normally (stick can stay connected).
+2. Open VT2 (`Ctrl+Alt+↻`), log in, `sudo bash`.
+3. `cd /var/tmp/kali-tarkin && sudo bash scripts/preflight-cm1406.sh`
+4. If the state dir still exists, `sudo bash install.sh` offers `--resume`.
+   Use `--fresh` to start over (clears `/var/tmp/kali-tarkin-install`).
 
-Démarrer ChromeOS ; réparer la partition Kali depuis Kali USB (fsck/chroot) ; ou refaire
-l'écriture du rootfs (install-usb.sh) puis le kernel interne.
-
-## Niveau 4 — ChromeOS cassé (état usine)
-
-1. Sur **un autre ordinateur** (ou un autre ChromeOS) : extension « Chromebook Recovery
-   Utility », modèle **ASUS Chromebook CM14 (CM1406)**, clé USB ≥ 8 Go.
-2. Démarrer le CM1406 en recovery : **Esc+Refresh+Power** (insérer la clé).
-3. La recovery **ré-image tout le disque** : Kali et ChromeOS écrasés, données perdues —
-   d'où la sauvegarde préalable obligatoire. Le firmware, lui, n'est pas reflashé et
-   reste fonctionnel.
-
-## Debug d'un boot raté (pstore/ramoops)
-
-Leçon du dépôt de référence : après un freeze/panic, un **reset à chaud** conserve
-`/sys/fs/pstore/console-ramoops-0` ; un appui long Power l'efface.
+## Returning to ChromeOS-only operation
 
 ```sh
-# Depuis ChromeOS VT2 après le retour :
-ls -la /sys/fs/pstore
-sudo tail -n 80 /sys/fs/pstore/console-ramoops-0
+# restore firmware flags to defaults (ChromeOS ignores the stick again)
+sudo bash uninstall.sh --disable-boot
+
+# optionally erase the stick entirely (typed confirmation required)
+sudo bash uninstall.sh --wipe-kali-part /dev/sdX
 ```
 
-Le rootfs Kali inclut `kernel.panic=10` + `hung_task` réglé (sysctl du dépôt de
-référence repris) pour rebasculer automatiquement.
+ChromeOS internal partitions were never modified, so ChromeOS boots as before.
 
-## Checklist « avant toute écriture interne » (9 conditions)
+## Boot metadata quick reference
 
-Voir la bannière de `scripts/install-internal.sh` et `scripts/verify.sh check-internal-gate`
-: identité carte, cartographie partitions, chaîne de boot comprise, boot interne démontré,
-test USB réussi, sauvegardes vérifiées (sha256), USB de récupération ChromeOS prête, plan
-de récupération documenté, autorisation humaine explicite.
+```sh
+sudo bash scripts/verify-kernel.sh /dev/sdX1    # signature, size, CGPT attributes
+cgpt show /dev/sdX                              # full GPT (read-only)
+```
+
+Expected: partition 1 type `fe3a2a5d-…`, label `KERN-A`, priority 15, successful 1;
+partition 2 label `KALI`.
+
+## Manual last-resort steps
+
+If automatic repair cannot help:
+
+1. Rebuild the stick on the Chromebook: `sudo bash install.sh --fresh`.
+2. Check the Developer Mode screen really offers Ctrl+U (`crossystem` output in
+   `repair-boot.sh`).
+3. Never "fix" internal ChromeOS partitions — this project forbids it.

@@ -1,0 +1,8 @@
+[Unit]
+# Collects boot diagnostics into /var/log/kali-tarkin/ (ADAPTED FROM the reference
+# tarkin-bootlog). Contains no secrets; network identifiers are masked.
+Description=Kali Tarkin boot log collection
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/tarkin/bootlog

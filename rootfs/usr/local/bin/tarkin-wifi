@@ -1,0 +1,69 @@
+#!/bin/bash
+# tarkin-wifi — connect to a Wi-Fi network on the CM1406 (MT7925).
+# Usage: tarkin-wifi "Network Name"   |   tarkin-wifi --status   |   tarkin-wifi --scan
+set -u
+IFACE="${WIFI_IFACE:-wlan0}"
+
+usage() {
+  echo 'Usage: tarkin-wifi "Network Name"   — connect (prompts for the passphrase)'
+  echo '       tarkin-wifi --status          — show current state'
+  echo '       tarkin-wifi --scan            — scan for networks'
+}
+
+status() {
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli device status 2>/dev/null
+    nmcli -t -f ACTIVE,SSID,SIGNAL device wifi list 2>/dev/null | head -n 15
+  elif command -v iw >/dev/null 2>&1; then
+    iw dev "$IFACE" link 2>/dev/null || echo "not connected"
+    iw dev "$IFACE" station dump 2>/dev/null | head -n 5
+  fi
+}
+
+scan() {
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli device wifi rescan 2>/dev/null; sleep 2
+    nmcli -t -f SSID,SIGNAL,SECURITY device wifi list 2>/dev/null
+  elif command -v iw >/dev/null 2>&1; then
+    iw dev "$IFACE" scan 2>/dev/null | awk '/SSID:/{s=$2} /signal:/{print $2" dBm  "s}'
+  else
+    echo "no wifi tool found" >&2; exit 1
+  fi
+}
+
+connect() {
+  local ssid="$1" pass
+  # module + firmware sanity (CM1406: MT7925)
+  if ! ip link show "$IFACE" >/dev/null 2>&1; then
+    modprobe mt7925e 2>/dev/null || modprobe mt7925 2>/dev/null || true
+    sleep 1
+  fi
+  ip link set "$IFACE" up 2>/dev/null || true
+
+  if command -v nmcli >/dev/null 2>&1; then
+    read -r -s -p "passphrase for '$ssid': " pass; echo
+    nmcli device wifi connect "$ssid" password "$pass" ifname "$IFACE" \
+      && { echo "connected."; exit 0; }
+    echo "nmcli failed; falling back to wpa_supplicant..." >&2
+  fi
+
+  command -v wpa_supplicant >/dev/null 2>&1 || { echo "no wpa_supplicant" >&2; exit 1; }
+  [[ -n "${pass:-}" ]] || { read -r -s -p "passphrase for '$ssid': " pass; echo; }
+  CONF="/run/wpa_supplicant-$IFACE.conf"
+  umask 077
+  printf 'ctrl_interface=/run/wpa_supplicant\nnetwork={\n  ssid=%s\n  psk="%s"\n  key_mgmt=WPA-PSK\n}\n' \
+    "$(printf '%s' "$ssid" | sed 's/"/\\"/g')" "$pass" > "$CONF"
+  pkill -f "wpa_supplicant.*$IFACE" 2>/dev/null || true
+  wpa_supplicant -B -i "$IFACE" -c "$CONF" 2>/dev/null
+  sleep 2
+  dhclient -v "$IFACE" 2>/dev/null || dhcpcd "$IFACE" 2>/dev/null || true
+  ip route | grep -q default && echo "connected." || { echo "association failed" >&2; exit 1; }
+}
+
+case "${1:-}" in
+  --status|-s) status ;;
+  --scan)      scan ;;
+  --help|-h)   usage ;;
+  "")          usage; exit 1 ;;
+  *)           connect "$1" ;;
+esac

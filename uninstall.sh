@@ -1,74 +1,66 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
-source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
-source "$KALI_PROJ_ROOT/config/device.conf"
+set -euo pipefail
+# uninstall.sh — remove Kali Tarkin's footprint:
+#   * restore the ChromeOS USB-boot flags to their defaults (crossystem), and
+#   * optionally ERASE a Kali Tarkin stick (typed confirmation required).
+# ChromeOS internal partitions are NEVER modified by this script.
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/chromeos.sh
+. "$REPO_ROOT/scripts/lib/chromeos.sh"
+# shellcheck source=scripts/lib/logging.sh
+. "$REPO_ROOT/scripts/lib/logging.sh"
 
 usage() {
   cat <<'EOF'
-usage : uninstall.sh [--disable-boot] [--wipe-kali-part DEV] [--dry-run]
+Usage: sudo bash uninstall.sh [--disable-boot] [--wipe-kali-part /dev/sdX] [--yes]
 
-  --disable-boot         met à 0 la priorité de la partition KERN-KALI du disque
-                         interne si elle existe, puis dev_boot_signed_only=1.
-                         avec l'installation USB il n'y a rien à désactiver :
-                         débranchez la clé.
-  --wipe-kali-part DEV   efface le début d'une partition dont le label est
-                         KERN-KALI, KALI-ROOT ou ROOT-KALI. toute autre
-                         partition est refusée.
-  --dry-run              affiche ce qui serait fait sans rien écrire.
-les actions s'exécutent réellement après la confirmation typée.
+  --disable-boot        set crossystem dev_boot_external/usb back to 0 and
+                        dev_boot_signed_only back to 1 (default state)
+  --wipe-kali-part DEV  ERASE the given Kali Tarkin stick (typed confirmation)
+  --yes                 skip the typed confirmation for --wipe-kali-part
+                        (still requires CONFIRM_ERASE=DEV in the environment)
+
+Nothing here touches the internal eMMC or ChromeOS partitions.
 EOF
 }
 
-DISABLE=0; WIPE=""; DRYRUN=0
+DO_FLAGS=0; WIPE=""; YES=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --disable-boot) DISABLE=1; shift ;;
-    --wipe-kali-part) [[ $# -ge 2 ]] || die "--wipe-kali-part demande une partition"; WIPE="$2"; shift 2 ;;
-    --dry-run) DRYRUN=1; shift ;;
+    --disable-boot) DO_FLAGS=1; shift ;;
+    --wipe-kali-part) WIPE="${2:?need device}"; shift 2 ;;
+    --yes) YES=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) usage; die "argument inconnu : $1" ;;
+    *) echo "[-] Unknown argument: $1" >&2; usage; exit 1 ;;
   esac
 done
-export KALI_DRY_RUN="$DRYRUN"
+[[ "$EUID" -eq 0 ]] || { echo "[-] Run as root." >&2; exit 1; }
+(( DO_FLAGS )) || [[ -n "$WIPE" ]] || { usage; exit 1; }
 
-ask() {
-  if [[ "$DRYRUN" == 1 ]]; then return 0; fi
-  confirm "$@"
-}
-
-info "=== uninstall kali-cm1406 ==="
-if [[ "$DISABLE" == 1 ]]; then
-  require_tools cgpt crossystem rootdev || die "BLOCKED : cgpt, crossystem ou rootdev absents — exécutez depuis VT2."
-  [[ "$DRYRUN" == 1 ]] || require_root
-  disk="$(rootdev -s -d 2>/dev/null || true)"
-  [[ -n "$disk" ]] || die "disque interne introuvable"
-  info "Cartographie actuelle :"
-  cgpt show "$disk" | grep -E 'kern|KERN|Label|Prio' || cgpt show "$disk"
-  ask "RETOUR-CHROMEOS" "dev_boot_signed_only va passer à 1 et la partition KERN-KALI interne sera désactivée. Tapez la phrase"
-  slot_rc=0
-  slot="$(kali_kernel_slot "$disk")" || slot_rc=$?
-  case "$slot_rc" in
-    0) run "priorité du kernel Kali (partition $slot) à 0" cgpt add -i "$slot" -P 0 "$disk" ;;
-    2) die "REFUS : la partition KERN-KALI trouvée est une partition ChromeOS standard (1 à 5)" ;;
-    *) info "aucune partition KERN-KALI sur $disk : rien à désactiver" ;;
-  esac
-  run "vérification stricte" crossystem dev_boot_signed_only=1
-  if [[ "$DRYRUN" == 1 ]]; then info "simulation terminée, rien n'a été écrit"; else ok "ChromeOS redevient le boot par défaut. Le boot USB Kali est désormais refusé."; fi
+if (( DO_FLAGS )); then
+  echo "== Restoring USB boot flags to defaults..."
+  for n in $(tarkin_usb_boot_flags); do crossystem "$n=0" >/dev/null 2>&1 || true; done
+  crossystem dev_boot_signed_only=1 >/dev/null 2>&1 || true
+  echo "   now: $(tarkin_usb_boot_state 2>/dev/null) signed_only=$(crossystem dev_boot_signed_only 2>/dev/null)"
+  echo "   (ChromeOS will no longer offer Ctrl+U; re-enable with: sudo bash scripts/configure-boot.sh --flags)"
 fi
 
 if [[ -n "$WIPE" ]]; then
-  assert_not_crostini_for_writes
-  [[ "$DRYRUN" == 1 ]] || require_root
-  [[ -b "$WIPE" ]] || die "partition inconnue : $WIPE"
-  label="$(lsblk -dno PARTLABEL "$WIPE" 2>/dev/null || true)"
-  case "$label" in
-    KERN-KALI|KALI-ROOT|ROOT-KALI) ;;
-    *) die "REFUS : $WIPE n'a pas de label Kali (label lu : ${label:-aucun})" ;;
-  esac
-  lsblk "$WIPE" || true
-  ask "EFFACER-$WIPE" "La partition $WIPE (Kali uniquement) sera effacée. Tapez la phrase"
-  run "effacement de la partition Kali" dd if=/dev/zero of="$WIPE" bs=1M count=64 status=progress
-  if [[ "$DRYRUN" == 1 ]]; then info "simulation terminée, rien n'a été écrit"; else ok "Partition Kali effacée : $WIPE"; fi
+  tarkin_is_safe_usb_disk "$WIPE" 2>&1 || { echo "[-] Refusing to wipe $WIPE: not a safe external USB disk." >&2; exit 1; }
+  echo
+  echo "ATTENTION : LE SUPPORT SUIVANT VA ETRE ENTIEREMENT EFFACE."
+  echo "  Périphérique : $WIPE"
+  echo "  Capacité     : $(lsblk -dno SIZE "$WIPE" 2>/dev/null)"
+  if (( ! YES )) || [[ "${CONFIRM_ERASE:-}" != "$WIPE" ]]; then
+    [[ -t 0 ]] || { echo "[-] Non-interactive: set CONFIRM_ERASE='$WIPE' and pass --yes." >&2; exit 1; }
+    read -r -p " Tapez '$WIPE' pour confirmer : " ans
+    [[ "$ans" == "$WIPE" ]] || { echo "[-] Confirmation mismatch; nothing was erased." >&2; exit 1; }
+  fi
+  wipefs -a "$WIPE" 2>/dev/null || true
+  dd if=/dev/zero of="$WIPE" bs=1M count=8 conv=fsync status=none || true
+  sync
+  echo " [OK] $WIPE erased."
 fi
 
-[[ "$DISABLE" == 1 || -n "$WIPE" ]] || info "Rien à faire : donnez --disable-boot et/ou --wipe-kali-part /dev/XXX (voir --help)."
+echo "DONE"

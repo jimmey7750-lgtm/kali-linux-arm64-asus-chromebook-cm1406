@@ -1,0 +1,17 @@
+#!/bin/bash
+# tarkin-dns — DNS helpers around systemd-resolved.
+set -u
+case "${1:-status}" in
+  status)
+    resolvectl status 2>/dev/null || cat /etc/resolv.conf
+    ;;
+  test)
+    host="${2:-kali.download}"
+    echo "resolving $host..."
+    resolvectl query "$host" 2>/dev/null || getent hosts "$host" || echo "resolution failed"
+    ;;
+  flush)
+    resolvectl flush-caches 2>/dev/null && echo "caches flushed" || echo "nothing to flush"
+    ;;
+  *) echo "usage: tarkin-dns [status|test <host>|flush]"; exit 1 ;;
+esac

@@ -1,0 +1,17 @@
+[Unit]
+# First-boot finalisation (ADAPTED FROM the reference tarkin-firstboot.service:
+# Arch/pacman first-boot became APT-based Kali finalisation).
+Description=Kali Tarkin first boot setup
+ConditionPathExists=/var/lib/kali-tarkin/firstboot.pending
+After=network-online.target systemd-resolved.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/local/libexec/tarkin/firstboot
+ExecStart=/usr/local/libexec/tarkin/firstboot run
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

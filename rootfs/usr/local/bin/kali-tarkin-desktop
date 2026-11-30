@@ -1,0 +1,42 @@
+#!/bin/bash
+# kali-tarkin-desktop — choose/install a desktop on a running Kali Tarkin system.
+#   sudo kali-tarkin-desktop            (menu)
+#   sudo kali-tarkin-desktop xfce|hyprland|terminal
+set -euo pipefail
+[[ "$EUID" -eq 0 ]] || { echo "Run as root: sudo kali-tarkin-desktop" >&2; exit 1; }
+
+CHOICE="${1:-}"
+if [[ -z "$CHOICE" ]]; then
+  cat <<'EOF'
+KALI TARKIN — desktop environment
+  1) XFCE      (stable, recommended)
+  2) Hyprland  (Wayland, EXPERIMENTAL — Mali-G57 GPU path)
+  3) Terminal only
+EOF
+  read -r -p "Choice [1-3]: " CHOICE
+  case "$CHOICE" in
+    1) CHOICE=xfce ;; 2) CHOICE=hyprland ;; 3) CHOICE=terminal ;;
+    *) echo "invalid choice" >&2; exit 1 ;;
+  esac
+fi
+
+case "$CHOICE" in
+  xfce)
+    DEBIAN_FRONTEND=noninteractive bash /usr/local/libexec/tarkin/desktop-install xfce
+    echo "XFCE installed. Reboot (or: systemctl start lightdm)."
+    ;;
+  hyprland)
+    echo "NOTE: Hyprland on the Mali-G57 is EXPERIMENTAL (docs/GPU.md)."
+    DEBIAN_FRONTEND=noninteractive bash /usr/local/libexec/tarkin/desktop-install hyprland \
+      || { echo "Hyprland install failed — staying on the current session." >&2; exit 1; }
+    bash /usr/local/libexec/tarkin/gpu-setup || true
+    systemctl disable tarkin-console.service 2>/dev/null || true
+    echo "Hyprland installed. Log in from a TTY with: tarkin-session hyprland"
+    ;;
+  terminal)
+    systemctl enable tarkin-console.service
+    systemctl disable lightdm.service 2>/dev/null || true
+    echo "Terminal-only mode enabled (tarkin-console)."
+    ;;
+  *) echo "unknown choice: $CHOICE (xfce|hyprland|terminal)" >&2; exit 1 ;;
+esac

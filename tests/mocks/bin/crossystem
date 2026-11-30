@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# mock crossystem: state file in $MOCK_CROSSYSTEM_STATE (default: mktemp-like fixed path)
+set -u
+STATE="${MOCK_CROSSYSTEM_STATE:-/tmp/kt-mock-crossystem.state}"
+touch "$STATE"
+if [[ $# -eq 0 ]]; then cat "$STATE"; exit 0; fi
+for arg in "$@"; do
+  if [[ "$arg" == *=* ]]; then
+    k="${arg%%=*}"; v="${arg#*=}"
+    grep -v "^$k=" "$STATE" > "$STATE.tmp" || true
+    printf '%s=%s\n' "$k" "$v" >> "$STATE.tmp"
+    mv "$STATE.tmp" "$STATE"
+  else
+    val="$(grep "^$arg=" "$STATE" | head -n1 | cut -d= -f2-)"
+    if [[ -z "$val" ]]; then echo "Error: unknown property: $arg" >&2; exit 1; fi
+    echo "$val"
+  fi
+done
+exit 0

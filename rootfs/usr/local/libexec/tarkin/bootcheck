@@ -1,0 +1,50 @@
+#!/bin/bash
+# /usr/local/libexec/tarkin/bootcheck — boot sanity check (ADAPTED FROM the reference
+# tarkin-bootcheck, Arch checks replaced by Kali/Debian ones).
+# Verifies: root is PARTUUID-mounted, modules match uname -r, MT7925 firmware present,
+# kernel hold intact. Failures are logged, never block the boot.
+set -u
+LOG=/var/log/kali-tarkin
+mkdir -p "$LOG" 2>/dev/null || LOG=/tmp
+R="$LOG/bootcheck.log"
+
+fail=0
+echo "== bootcheck $(date -u +%FT%TZ) kernel=$(uname -r)" >> "$R"
+
+# 1. root mounted by PARTUUID
+ROOT_SRC="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+if [[ "$ROOT_SRC" == PARTUUID=* || "$ROOT_SRC" == /dev/* ]]; then
+  echo "root=$ROOT_SRC OK" >> "$R"
+else
+  echo "root=$ROOT_SRC UNEXPECTED" >> "$R"; fail=1
+fi
+
+# 2. modules for the running kernel
+if [[ -d "/lib/modules/$(uname -r)" ]]; then
+  echo "modules OK" >> "$R"
+else
+  echo "modules MISSING for $(uname -r)" >> "$R"; fail=1
+fi
+
+# 3. MT7925 firmware
+if find /lib/firmware -iname '*mt7925*' 2>/dev/null | grep -q .; then
+  echo "mt7925 firmware OK" >> "$R"
+else
+  echo "mt7925 firmware MISSING (Wi-Fi may not work)" >> "$R"
+fi
+
+# 4. kernel hold (never let apt replace the boot kernel)
+if [[ -f /etc/apt/preferences.d/99-kali-tarkin-no-kernel ]]; then
+  echo "kernel hold OK" >> "$R"
+else
+  echo "kernel hold MISSING" >> "$R"; fail=1
+fi
+
+# 5. free space on root (warn under 500 MiB)
+free_kb="$(df -Pk / | awk 'NR==2{print $4}')"
+if (( free_kb < 512000 )); then
+  echo "LOW DISK SPACE: ${free_kb} KiB free" >> "$R"
+fi
+
+echo "result: $([[ $fail -eq 0 ]] && echo OK || echo FAIL)" >> "$R"
+exit 0   # never fail the boot
